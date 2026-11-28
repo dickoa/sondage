@@ -154,9 +154,12 @@ test_that("lpm2 is better spread than srs on random coordinates", {
     diag(d) <- Inf
     mean(apply(d, 1, min))
   }
-  lpm <- mean(replicate(30, nn_dist(
-    balanced_wor(pik, spread = z, method = "lpm2")$sample
-  )))
+  lpm <- mean(replicate(
+    30,
+    nn_dist(
+      balanced_wor(pik, spread = z, method = "lpm2")$sample
+    )
+  ))
   srs <- mean(replicate(30, nn_dist(sample.int(N, 20))))
   expect_gt(lpm, srs)
 })
@@ -372,8 +375,12 @@ test_that("lpm2 on duplicated points draws an exchangeable sample", {
   N <- 6
   B <- 20000
   set.seed(5)
-  S <- balanced_wor(rep(0.5, N), spread = matrix(0, N, 2), method = "lpm2",
-                    nrep = B)$sample
+  S <- balanced_wor(
+    rep(0.5, N),
+    spread = matrix(0, N, 2),
+    method = "lpm2",
+    nrep = B
+  )$sample
   H <- apply(S, 2, function(s) tabulate(s, N))
   se1 <- sqrt(0.25 / B)
   expect_true(all(abs(rowMeans(H) - 0.5) < 5 * se1))
@@ -434,8 +441,10 @@ test_that("seeded lpm2 draws at the default eps are unchanged", {
   pik <- c(rep(0.25, 12), rep(0.5, 4))
   z <- cbind((1:16)^1.5, sqrt(1:16))
   set.seed(11)
-  expect_identical(balanced_wor(pik, spread = z, method = "lpm2")$sample,
-                   c(2L, 8L, 11L, 14L, 16L))
+  expect_identical(
+    balanced_wor(pik, spread = z, method = "lpm2")$sample,
+    c(2L, 8L, 11L, 14L, 16L)
+  )
   expect_identical(
     balanced_wor(pik, spread = z, method = "lpm2", nrep = 3L)$sample,
     matrix(c(3L, 7L, 13L, 14L, 16L, 1L, 7L, 8L, 13L, 14L, 1L, 6L, 11L, 13L,

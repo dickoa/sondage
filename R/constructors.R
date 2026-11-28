@@ -80,8 +80,16 @@ NULL
 
 #' @keywords internal
 #' @noRd
-.new_wor_sample <- function(sample, pik, n, N, method, fixed_size,
-                            prob_class, extra_class = character(0)) {
+.new_wor_sample <- function(
+  sample,
+  pik,
+  n,
+  N,
+  method,
+  fixed_size,
+  prob_class,
+  extra_class = character(0)
+) {
   if (is.numeric(sample) && !is.matrix(sample)) {
     sample <- as.integer(sample)
   }
@@ -93,7 +101,9 @@ NULL
       .abort(
         sprintf(
           "fixed-size method '%s' returned %d units, expected %d",
-          method, size, as.integer(round(n))
+          method,
+          size,
+          as.integer(round(n))
         ),
         call. = FALSE
       )

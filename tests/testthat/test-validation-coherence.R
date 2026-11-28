@@ -69,7 +69,10 @@ test_that("documented scalar numbers reject dimensional input", {
   expect_error(he_jip(c(0.5, 0.5), eps = matrix(1e-6)), "single numeric value")
 
   s <- unequal_prob_wr(c(1, 1), method = "chromy")
-  expect_error(joint_expected_hits(s, nsim = matrix(10)), "single numeric value")
+  expect_error(
+    joint_expected_hits(s, nsim = matrix(10)),
+    "single numeric value"
+  )
 })
 
 test_that("auxiliary inputs retain useful coercions and reject non-numeric data", {
@@ -250,10 +253,12 @@ test_that("a size that rounds to 0 is refused for a fixed-size design", {
     wr_batch = function(n) equal_prob_wr(5, n, nrep = 2)
   )
   for (nm in names(calls)) {
-    expect_error(calls[[nm]](1e-9), "need at least n = 1",
-                 class = "sondage_error")
-    expect_error(calls[[nm]](0), "need at least n = 1",
-                 class = "sondage_error")
+    expect_error(
+      calls[[nm]](1e-9),
+      "need at least n = 1",
+      class = "sondage_error"
+    )
+    expect_error(calls[[nm]](0), "need at least n = 1", class = "sondage_error")
     checked <- c(checked, nm)
   }
   expect_setequal(checked, names(calls))
@@ -268,8 +273,11 @@ test_that("a size that rounds to 0 is refused for a fixed-size design", {
 
 test_that("the whole-number tolerance stays below one half at any size", {
   for (n in c(1e8 + 0.5, 1e8 + 0.25, 2e9 + 0.001, 1e6 + 1e-4)) {
-    expect_error(expected_hits(1, n), "not close to an integer",
-                 class = "sondage_error")
+    expect_error(
+      expected_hits(1, n),
+      "not close to an integer",
+      class = "sondage_error"
+    )
   }
   expect_error(equal_prob_wor(1e9, 1e8 + 0.5), "not close to an integer")
   # Rounding of a computed size still passes: one ulp at 2e9 is 2.4e-7
@@ -288,8 +296,11 @@ test_that("hits whose sum overflows are refused with the input class", {
     joint = function() joint_expected_hits(big, method = "chromy")
   )
   for (nm in names(calls)) {
-    expect_error(calls[[nm]](), "not finite",
-                 class = "sondage_error_invalid_hits")
+    expect_error(
+      calls[[nm]](),
+      "not finite",
+      class = "sondage_error_invalid_hits"
+    )
     checked <- c(checked, nm)
   }
   expect_setequal(checked, names(calls))
@@ -315,10 +326,15 @@ test_that("a long frame of inexact values passes the whole-number check", {
   expect_identical(sondage:::.check_whole_sum(x, "hits"), 70000L)
   expect_identical(.Call(sondage:::C_sum_compensated, x), 70000)
   # Closed forms: exact sums, signs, and an overflow
-  expect_identical(.Call(sondage:::C_sum_compensated, c(1, 1e100, 1, -1e100)), 2)
+  expect_identical(
+    .Call(sondage:::C_sum_compensated, c(1, 1e100, 1, -1e100)),
+    2
+  )
   expect_identical(.Call(sondage:::C_sum_compensated, numeric(0)), 0)
   expect_identical(.Call(sondage:::C_sum_compensated, c(1e308, 1e308)), Inf)
   # A sum that is really off is still refused
-  expect_error(sondage:::.check_whole_sum(c(x, 1e-6), "pik"),
-               class = "sondage_error_invalid_pik")
+  expect_error(
+    sondage:::.check_whole_sum(c(x, 1e-6), "pik"),
+    class = "sondage_error_invalid_pik"
+  )
 })

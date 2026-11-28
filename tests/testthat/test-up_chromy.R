@@ -97,9 +97,15 @@ test_that("chromy handles minimum replacement", {
 
   realized <- tabulate(idx, nbins = 5)
   for (k in 1:5) {
-    expect_true(realized[k] %in% c(floor(expected[k]), ceiling(expected[k])),
-      label = sprintf("Unit %d: hits=%d, expected=%.2f",
-                      k, realized[k], expected[k]))
+    expect_true(
+      realized[k] %in% c(floor(expected[k]), ceiling(expected[k])),
+      label = sprintf(
+        "Unit %d: hits=%d, expected=%.2f",
+        k,
+        realized[k],
+        expected[k]
+      )
+    )
   }
 })
 
@@ -149,16 +155,20 @@ test_that("chromy has all positive joint probabilities", {
   for (i in 1:N) {
     for (j in 1:N) {
       if (i != j) {
-        expect_true(pair_seen[i, j],
-          label = sprintf("Pair (%d,%d) never selected", i, j))
+        expect_true(
+          pair_seen[i, j],
+          label = sprintf("Pair (%d,%d) never selected", i, j)
+        )
       }
     }
   }
 })
 
 test_that("chromy rejects invalid input", {
-  expect_error(unequal_prob_wr(c(NA, 0.5, 0.5), method = "chromy"),
-               "missing values")
+  expect_error(
+    unequal_prob_wr(c(NA, 0.5, 0.5), method = "chromy"),
+    "missing values"
+  )
   expect_error(unequal_prob_wr(c("a", "b"), method = "chromy"), "numeric")
   expect_error(unequal_prob_wr(numeric(0), method = "chromy"), "empty")
   expect_error(unequal_prob_wr(c(-1, 2, 3), method = "chromy"), "non-negative")
@@ -174,8 +184,10 @@ test_that("chromy rejects NaN in hits", {
 })
 
 test_that("chromy rejects non-integer sum(hits)", {
-  expect_error(unequal_prob_wr(c(0.5, 0.6, 0.8), method = "chromy"),
-               "not close to an integer")
+  expect_error(
+    unequal_prob_wr(c(0.5, 0.6, 0.8), method = "chromy"),
+    "not close to an integer"
+  )
 })
 
 test_that("chromy silently accepts integer-like sum(hits)", {

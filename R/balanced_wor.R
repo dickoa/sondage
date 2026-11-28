@@ -593,11 +593,17 @@ balanced_wor <- function(
         ),
         method,
         if (is.na(bad[1L])) "" else sprintf(" of replicate %d", bad[1L]),
-        bad[2L], n, eps
+        bad[2L],
+        n,
+        eps
       ),
       class = "sondage_error_invalid_sample",
-      data = list(method = method, replicate = bad[1L], expected = n,
-                  realized = bad[2L]),
+      data = list(
+        method = method,
+        replicate = bad[1L],
+        expected = n,
+        realized = bad[2L]
+      ),
       call. = FALSE
     )
   }
@@ -737,8 +743,15 @@ balanced_wor <- function(
 #' @param whole `TRUE` without strata, else the per-stratum result of
 #'   `.check_stratum_sizes()`.
 #' @noRd
-.check_cube_takes <- function(drawn, chance, strata_int, labels, whole,
-                              eps, wr) {
+.check_cube_takes <- function(
+  drawn,
+  chance,
+  strata_int,
+  labels,
+  whole,
+  eps,
+  wr
+) {
   noun <- if (wr) "hits" else "units"
   fail <- function(replicate, detail, data) {
     .abort(
@@ -761,11 +774,20 @@ balanced_wor <- function(
   n <- as.integer(round(sum(chance)))
   bad <- attr(drawn, "bad_size", exact = TRUE)
   if (!is.null(bad)) {
-    fail(bad[1L], sprintf("%d %s, expected %d", bad[2L], noun, n),
-         list(expected = n, realized = bad[2L]))
+    fail(
+      bad[1L],
+      sprintf("%d %s, expected %d", bad[2L], noun, n),
+      list(expected = n, realized = bad[2L])
+    )
   }
   one <- !is.list(drawn) && !is.matrix(drawn)
-  nrep <- if (is.list(drawn)) length(drawn) else if (one) 1L else ncol(drawn)
+  nrep <- if (is.list(drawn)) {
+    length(drawn)
+  } else if (one) {
+    1L
+  } else {
+    ncol(drawn)
+  }
 
   if (wr) {
     counts <- matrix(drawn, ncol = nrep)
@@ -784,9 +806,11 @@ balanced_wor <- function(
     off <- which(totals != n)
     if (length(off)) {
       j <- off[1L]
-      fail(if (one) NA_integer_ else j,
-           sprintf("%d %s, expected %d", totals[j], noun, n),
-           list(expected = n, realized = as.integer(totals[j])))
+      fail(
+        if (one) NA_integer_ else j,
+        sprintf("%d %s, expected %d", totals[j], noun, n),
+        list(expected = n, realized = as.integer(totals[j]))
+      )
     }
   }
   if (is.null(strata_int)) {
@@ -806,26 +830,38 @@ balanced_wor <- function(
     j <- cols[1L]
     miss <- which(wrong[, j])
     shown <- utils::head(miss, 5L)
-    allowed <- ifelse(lo == hi, sprintf("%d", as.integer(lo)),
-                      sprintf("%d or %d", as.integer(lo), as.integer(hi)))
+    allowed <- ifelse(
+      lo == hi,
+      sprintf("%d", as.integer(lo)),
+      sprintf("%d or %d", as.integer(lo), as.integer(hi))
+    )
     fail(
       if (one) NA_integer_ else first + j - 1L,
       sprintf(
         "the wrong number of %s in %d strata (%s%s)",
         noun,
         length(miss),
-        paste(sprintf("stratum %s: %d, expected %s", labels[shown],
-                      as.integer(per[shown, j]), allowed[shown]),
-              collapse = "; "),
+        paste(
+          sprintf(
+            "stratum %s: %d, expected %s",
+            labels[shown],
+            as.integer(per[shown, j]),
+            allowed[shown]
+          ),
+          collapse = "; "
+        ),
         if (length(miss) > 5L) {
           sprintf("; and %d more", length(miss) - 5L)
         } else {
           ""
         }
       ),
-      list(strata = labels[miss], expected = as.integer(lo[miss]),
-           expected_max = as.integer(hi[miss]),
-           realized = as.integer(per[miss, j]))
+      list(
+        strata = labels[miss],
+        expected = as.integer(lo[miss]),
+        expected_max = as.integer(hi[miss]),
+        realized = as.integer(per[miss, j])
+      )
     )
   }
   if (wr) {
@@ -1011,8 +1047,13 @@ balanced_wor <- function(
   aux <- .scale_cube_aux(aux, pik_d, active)
 
   if (isTRUE(condition_aux) && ncol(aux) > 0L) {
-    aux <- .condition_cube_aux(aux, pik_d, qr_tol = qr_tol, strata = strata,
-                               active = active)
+    aux <- .condition_cube_aux(
+      aux,
+      pik_d,
+      qr_tol = qr_tol,
+      strata = strata,
+      active = active
+    )
     used <- attr(aux, "kept", exact = TRUE)
     attr(aux, "kept") <- NULL
   }
@@ -1052,8 +1093,10 @@ balanced_wor <- function(
   a <- abs(read)
   m <- max(a)
   e <- 0
-  if (!(m > 0 && is.finite(m)) ||
-        (m <= 2^200 && min(a[a > 0]) >= 2^-200)) {
+  if (
+    !(m > 0 && is.finite(m)) ||
+      (m <= 2^200 && min(a[a > 0]) >= 2^-200)
+  ) {
     attr(spread, "exp2") <- e
     return(spread)
   }
@@ -1089,7 +1132,8 @@ balanced_wor <- function(
           "smallest difference between two values of a column is near ",
           "2^%.0f and the largest near 2^%.0f, more than 2^1000 apart"
         ),
-        l_gap, l_span
+        l_gap,
+        l_span
       ),
       call. = FALSE
     )
@@ -1409,8 +1453,13 @@ balanced_wor <- function(
 #' @param strata Dense integer stratum labels, or `NULL`.
 #' @return Conditioned matrix, possibly with fewer columns.
 #' @noRd
-.condition_cube_aux <- function(aux, pik, qr_tol = sqrt(.Machine$double.eps),
-                                strata = NULL, active = NULL) {
+.condition_cube_aux <- function(
+  aux,
+  pik,
+  qr_tol = sqrt(.Machine$double.eps),
+  strata = NULL,
+  active = NULL
+) {
   N <- nrow(aux)
   # The kept columns are returned as the attribute "kept", their indices
   # in `aux`, for the $balance element of the design.
@@ -1432,8 +1481,12 @@ balanced_wor <- function(
   w <- pik[active] / sum(pik[active])
   rms <- sqrt(colSums(w * flight(aux)^2))
   if (is.null(strata)) {
-    aux_c <- aux - outer(pik, colSums(aux[active, , drop = FALSE]) /
-      sum(pik[active]))
+    aux_c <- aux -
+      outer(
+        pik,
+        colSums(aux[active, , drop = FALSE]) /
+          sum(pik[active])
+      )
   } else {
     # One multiple of pik per stratum, from its moving units. A stratum
     # with none keeps its values, which the flight never reads.
@@ -1498,12 +1551,11 @@ balanced_wor <- function(
     .abort("there are missing values in 'strata'", call. = FALSE)
   }
   if (
-    !labelled && (
-      any(!is.finite(strata)) ||
+    !labelled &&
+      (any(!is.finite(strata)) ||
         any(strata < 1) ||
         any(strata != floor(strata)) ||
-        any(strata > .Machine$integer.max)
-    )
+        any(strata > .Machine$integer.max))
   ) {
     .abort("'strata' values must be positive integers", call. = FALSE)
   }
@@ -1562,7 +1614,10 @@ balanced_wor <- function(
   if (any(not_int)) {
     bad <- coded$labels[not_int]
     .warn(
-      sprintf("per-stratum sum(%s) is not close to an integer for stratum ", what),
+      sprintf(
+        "per-stratum sum(%s) is not close to an integer for stratum ",
+        what
+      ),
       paste(bad, collapse = ", "),
       if (what == "hits") {
         "; the numbers of hits in those strata will not be fixed"

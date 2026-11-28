@@ -364,7 +364,13 @@ test_that("built-in WOR methods return ascending unit indices", {
   aux <- cbind(1, runif(42))
   spread <- matrix(runif(84), 42)
   up_methods <- c(
-    "cps", "sampford", "brewer", "systematic", "poisson", "sps", "pareto"
+    "cps",
+    "sampford",
+    "brewer",
+    "systematic",
+    "poisson",
+    "sps",
+    "pareto"
   )
   for (r in c(1L, 3L)) {
     for (m in up_methods) {

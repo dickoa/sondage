@@ -39,8 +39,19 @@ rare_frames <- list(
   # Two ordinary units that are almost never drawn together (m = 1)
   list(pik = c(0.5 + 2^-40, 0.5, 1 - 2^-40), n = 2L),
   # Two small units and their own pair
-  list(pik = c(2^-20, 2^-20, 0.75, 0.75, 0.75, 0.75 - 2^-19 + 2^-29,
-               1 - 2^-30, 1 - 2^-30), n = 5L)
+  list(
+    pik = c(
+      2^-20,
+      2^-20,
+      0.75,
+      0.75,
+      0.75,
+      0.75 - 2^-19 + 2^-29,
+      1 - 2^-30,
+      1 - 2^-30
+    ),
+    n = 5L
+  )
 )
 
 test_that("the enumeration oracle reproduces a closed form", {
@@ -64,8 +75,7 @@ test_that("rare pairs of a complement Sampford design match the law", {
     expect_lt(rel_err(J, E), 1e-9)
     expect_false(any(J == 0 & E > 0))
     # The pairs of a row sum to (n - 1) times its diagonal
-    expect_equal(rowSums(J) - diag(J), (f$n - 1) * diag(J),
-                 tolerance = 1e-12)
+    expect_equal(rowSums(J) - diag(J), (f$n - 1) * diag(J), tolerance = 1e-12)
   }
 })
 
@@ -121,8 +131,12 @@ sampford_law_out <- function(pik, n) {
   })
   w <- exp(lw - max(lw))
   w <- w / sum(w)
-  out <- vapply(seq_len(ncol(S)), function(j) !(seq_len(N) %in% S[, j]),
-                logical(N)) * 1
+  out <- vapply(
+    seq_len(ncol(S)),
+    function(j) !(seq_len(N) %in% S[, j]),
+    logical(N)
+  ) *
+    1
   out %*% (w * t(out))
 }
 

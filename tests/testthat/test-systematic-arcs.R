@@ -23,7 +23,9 @@ test_that("abutting first and last arcs give an exact zero", {
     N <- sample(5:40, 1)
     n <- sample(1:(N - 1), 1)
     pik <- inclusion_prob(rgamma(N, 2), n)
-    if (any(pik >= 1)) next
+    if (any(pik >= 1)) {
+      next
+    }
     J <- joint_inclusion_prob(unequal_prob_wor(pik, method = "systematic"))
     # Units 1 and N abut across 0 whenever unit 1's arc starts at 0
     if (pik[1] + pik[N] <= 1) {
@@ -47,6 +49,8 @@ test_that("joints match the draw frequencies and the sampled-only route", {
   # A pair with joint 0 is never drawn together
   expect_true(all(freq[J == 0] == 0))
   one <- unequal_prob_wor(pik, method = "systematic")
-  expect_identical(unname(joint_inclusion_prob(one, sampled_only = TRUE)),
-                   unname(J[one$sample, one$sample]))
+  expect_identical(
+    unname(joint_inclusion_prob(one, sampled_only = TRUE)),
+    unname(J[one$sample, one$sample])
+  )
 })

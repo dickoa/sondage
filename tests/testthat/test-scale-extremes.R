@@ -28,7 +28,11 @@ test_that("only columns far from a unit scale are rescaled, by powers of 2", {
   # multiplied by an exact power of 2 that brings it into [1, 2)
   sc <- sondage:::.scale_cube_aux
   pik <- c(0.2, 0.5, 0.3, 0)
-  x <- cbind(a = c(1, -3, 2, 7), b = c(1e-14, 0, 3e-14, 5), c = c(4e200, 1, 0, 0))
+  x <- cbind(
+    a = c(1, -3, 2, 7),
+    b = c(1e-14, 0, 3e-14, 5),
+    c = c(4e200, 1, 0, 0)
+  )
   y <- sc(x, pik)
   expect_identical(y[, "a"], x[, "a"])
   for (j in c("b", "c")) {
@@ -90,11 +94,15 @@ test_that("a deterministic unit does not set the scale of a column", {
     # Stratified, single and batch: the certain unit is in stratum 1
     for (nrep in c(1L, 50L)) {
       set.seed(7)
-      a <- balanced_wor(h_st, x, strata = st, nrep = nrep,
-                        condition_aux = cond)
+      a <- balanced_wor(h_st, x, strata = st, nrep = nrep, condition_aux = cond)
       set.seed(7)
-      b <- balanced_wor(h_st, x + big, strata = st, nrep = nrep,
-                        condition_aux = cond)
+      b <- balanced_wor(
+        h_st,
+        x + big,
+        strata = st,
+        nrep = nrep,
+        condition_aux = cond
+      )
       expect_identical(b$sample, a$sample)
       checked <- c(checked, paste("strata", nrep, cond))
     }
@@ -115,8 +123,10 @@ test_that("an entry overflowing aux / pik no longer stops the flight", {
   }
   # Entries of units the walk does not move that the factor takes out of
   # range are set to 0, not to Inf
-  y <- sondage:::.scale_cube_aux(cbind(c(1e300, 1e-300, 2e-300)),
-                                 c(1, 0.5, 0.5))
+  y <- sondage:::.scale_cube_aux(
+    cbind(c(1e300, 1e-300, 2e-300)),
+    c(1, 0.5, 0.5)
+  )
   expect_identical(y[1, 1], 0)
   expect_true(all(is.finite(y)))
   expect_gte(max(y[2:3, 1] / 0.5), 1)
@@ -131,8 +141,10 @@ test_that("spread_neighbors() is exact at extreme coordinates", {
   ref <- spread_neighbors(c(0, 1, 4), 1:3, k = 1)
   for (sc in c(1e155, 1e-170, 1e300, 1e-300)) {
     nb <- spread_neighbors(c(0, 1, 4) * sc, 1:3, k = 1)
-    expect_identical(nb[c("unit", "neighbor", "rank")],
-                     ref[c("unit", "neighbor", "rank")])
+    expect_identical(
+      nb[c("unit", "neighbor", "rank")],
+      ref[c("unit", "neighbor", "rank")]
+    )
     expect_equal(nb$distance / sc, ref$distance, tolerance = 1e-14)
   }
 })
@@ -263,11 +275,17 @@ test_that("a constant column of any size changes no spread draw", {
   for (method in c("lpm2", "scps")) {
     for (big in c(1e200, -1e300, 1e-250)) {
       set.seed(3)
-      plain <- balanced_wor(pik, spread = cbind(seq_len(N)),
-                            method = method)$sample
+      plain <- balanced_wor(
+        pik,
+        spread = cbind(seq_len(N)),
+        method = method
+      )$sample
       set.seed(3)
-      with <- balanced_wor(pik, spread = cbind(big, seq_len(N)),
-                           method = method)$sample
+      with <- balanced_wor(
+        pik,
+        spread = cbind(big, seq_len(N)),
+        method = method
+      )$sample
       expect_identical(with, plain)
     }
     seen <- c(seen, method)
@@ -275,12 +293,17 @@ test_that("a constant column of any size changes no spread draw", {
   expect_setequal(seen, c("lpm2", "scps"))
   # Neighbors by hand: points 0, 1e-150, 2e-150 on a line. Scaling by
   # 1e200 sent them to 0 before the range test, which then saw nothing
-  expected <- data.frame(unit = c(1L, 2L, 2L, 3L),
-                         neighbor = c(2L, 1L, 3L, 2L),
-                         distance = 1e-150, rank = 1L)
+  expected <- data.frame(
+    unit = c(1L, 2L, 2L, 3L),
+    neighbor = c(2L, 1L, 3L, 2L),
+    distance = 1e-150,
+    rank = 1L
+  )
   out <- spread_neighbors(cbind(1e200, c(0, 1e-150, 2e-150)), 1:3, k = 1)
-  expect_identical(out[c("unit", "neighbor", "rank")],
-                   expected[c("unit", "neighbor", "rank")])
+  expect_identical(
+    out[c("unit", "neighbor", "rank")],
+    expected[c("unit", "neighbor", "rank")]
+  )
   expect_lt(max(abs(out$distance / 1e-150 - 1)), 1e-12)
 })
 
@@ -303,8 +326,7 @@ test_that("two groups 1e200 apart keep their spread within each group", {
   # One unit far away, the others on 1, 2, ...: adjacent pairs stay rare
   one <- cbind(c(seq_len(39L), 1e200), 0)
   set.seed(1)
-  s <- balanced_wor(rep(0.5, 40L), spread = one, method = "lpm2",
-                    nrep = 2000L)
+  s <- balanced_wor(rep(0.5, 40L), spread = one, method = "lpm2", nrep = 2000L)
   adj <- mean(apply(s$sample, 2L, function(u) {
     z <- logical(40L)
     z[u] <- TRUE
@@ -317,29 +339,42 @@ test_that("two groups 1e200 apart keep their spread within each group", {
 test_that("a frame whose distances fit no single scale is refused", {
   # Gaps of 1e-150 and of 1e200 in one column: 2^1163 apart
   x <- c(0, 1e-150, 2e-150, 1e200)
-  expect_error(spread_neighbors(cbind(x), 1:4, k = 1),
-               "cannot be computed on one scale", class = "sondage_error")
+  expect_error(
+    spread_neighbors(cbind(x), 1:4, k = 1),
+    "cannot be computed on one scale",
+    class = "sondage_error"
+  )
   pik <- rep(0.5, 4L)
   for (method in c("lpm2", "scps")) {
-    expect_error(balanced_wor(pik, spread = cbind(x), method = method),
-                 "cannot be computed on one scale", class = "sondage_error")
+    expect_error(
+      balanced_wor(pik, spread = cbind(x), method = method),
+      "cannot be computed on one scale",
+      class = "sondage_error"
+    )
   }
-  expect_error(sample_balance(pik, 1:2, spread = cbind(x),
-                              measure = "voronoi"),
-               "cannot be computed on one scale", class = "sondage_error")
+  expect_error(
+    sample_balance(pik, 1:2, spread = cbind(x), measure = "voronoi"),
+    "cannot be computed on one scale",
+    class = "sondage_error"
+  )
   # Across two columns as well
   expect_error(
-    balanced_wor(pik, spread = cbind(c(0, 1e-150, 2e-150, 3e-150),
-                                     c(0, 1e200, 2e200, 3e200)),
-                 method = "lpm2"),
+    balanced_wor(
+      pik,
+      spread = cbind(c(0, 1e-150, 2e-150, 3e-150), c(0, 1e200, 2e200, 3e200)),
+      method = "lpm2"
+    ),
     "cannot be computed on one scale"
   )
   # The unsampled unit of spread_neighbors() is not read
   expect_no_error(spread_neighbors(cbind(x), 1:3, k = 1))
   # A span that overflows as a difference is still assessed
   expect_no_error(
-    balanced_wor(pik, spread = cbind(c(-1e308, -5e307, 5e307, 1e308)),
-                 method = "lpm2")
+    balanced_wor(
+      pik,
+      spread = cbind(c(-1e308, -5e307, 5e307, 1e308)),
+      method = "lpm2"
+    )
   )
 })
 
@@ -354,13 +389,18 @@ test_that("a frame whose distances fit no single scale is refused", {
 test_that("tiny gaps beside an ordinary column are not tied", {
   # By hand: points 0, g, 2g on a line, whatever the other column holds
   for (g in c(1e-200, 1e-250, 2^-600)) {
-    expected <- data.frame(unit = c(1L, 2L, 2L, 3L),
-                           neighbor = c(2L, 1L, 3L, 2L),
-                           distance = g, rank = 1L)
+    expected <- data.frame(
+      unit = c(1L, 2L, 2L, 3L),
+      neighbor = c(2L, 1L, 3L, 2L),
+      distance = g,
+      rank = 1L
+    )
     for (other in list(1, c(5, 5, 5), 1e200)) {
       out <- spread_neighbors(cbind(other, c(0, g, 2 * g)), 1:3, k = 1)
-      expect_identical(out[c("unit", "neighbor", "rank")],
-                       expected[c("unit", "neighbor", "rank")])
+      expect_identical(
+        out[c("unit", "neighbor", "rank")],
+        expected[c("unit", "neighbor", "rank")]
+      )
       # As a ratio: expect_equal() takes 0 for a distance this small
       expect_lt(max(abs(out$distance / g - 1)), 1e-12)
     }
@@ -373,8 +413,11 @@ test_that("tiny gaps beside an ordinary column are not tied", {
     set.seed(9)
     plain <- balanced_wor(pik, spread = cbind(x, 0), method = method)$sample
     set.seed(9)
-    tiny <- balanced_wor(pik, spread = cbind(x, c(1e-250, rep(0, N - 1L))),
-                         method = method)$sample
+    tiny <- balanced_wor(
+      pik,
+      spread = cbind(x, c(1e-250, rep(0, N - 1L))),
+      method = method
+    )$sample
     expect_identical(tiny, plain)
   }
 })
@@ -382,15 +425,19 @@ test_that("tiny gaps beside an ordinary column are not tied", {
 test_that("a constant column far away shifts no other column", {
   # By hand: -1, 0 and 1e-120; the last two are 1e-120 apart, and the
   # first is 1 from both (1 + 1e-120 is 1 in a double)
-  expected <- data.frame(unit = c(1L, 1L, 2L, 3L),
-                         neighbor = c(2L, 3L, 3L, 2L),
-                         distance = c(1, 1, 1e-120, 1e-120),
-                         rank = 1L)
+  expected <- data.frame(
+    unit = c(1L, 1L, 2L, 3L),
+    neighbor = c(2L, 3L, 3L, 2L),
+    distance = c(1, 1, 1e-120, 1e-120),
+    rank = 1L
+  )
   v <- c(-1, 0, 1e-120)
   # The distance as a ratio: expect_equal() takes 0 for 1e-120
   same <- function(out) {
-    expect_identical(out[c("unit", "neighbor", "rank")],
-                     expected[c("unit", "neighbor", "rank")])
+    expect_identical(
+      out[c("unit", "neighbor", "rank")],
+      expected[c("unit", "neighbor", "rank")]
+    )
     expect_lt(max(abs(out$distance / expected$distance - 1)), 1e-12)
   }
   same(spread_neighbors(cbind(v), 1:3, k = 1))

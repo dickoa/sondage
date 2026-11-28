@@ -19,10 +19,13 @@ sizes <- function(N, m) {
 }
 
 err_class <- function(expr) {
-  tryCatch({
-    expr
-    "ok"
-  }, error = function(e) class(e)[1L])
+  tryCatch(
+    {
+      expr
+      "ok"
+    },
+    error = function(e) class(e)[1L]
+  )
 }
 
 ## inclusion_prob()
@@ -56,7 +59,9 @@ test_that("the threshold unit is whole after several rounds of capping", {
   for (r in 1:2000) {
     n <- sample(5:9, 1L)
     x <- sample.int(100L, 9L, replace = TRUE)
-    if (sum(x) %% (n - 4L) != 0L) next
+    if (sum(x) %% (n - 4L) != 0L) {
+      next
+    }
     pik <- inclusion_prob(c(1e5, 1e4, 1e3, sum(x) / (n - 4L), x), n)
     expect_identical(pik[1:4], rep(1, 4))
     checked <- checked + 1L
@@ -70,8 +75,10 @@ test_that("a chance clearly below 1 is not moved", {
   expect_identical(pik[1L] < 1, TRUE)
   expect_equal(1 - pik[1L], 1e-12, tolerance = 1e-3)
   # A sum of sizes that is already n returns the sizes
-  expect_identical(inclusion_prob(c(0.25, 0.75, 0.5, 0.5), 2),
-                   c(0.25, 0.75, 0.5, 0.5))
+  expect_identical(
+    inclusion_prob(c(0.25, 0.75, 0.5, 0.5), 2),
+    c(0.25, 0.75, 0.5, 0.5)
+  )
 })
 
 ## expected_hits()
@@ -103,12 +110,16 @@ test_that("values away from a whole number are left as computed", {
   h <- expected_hits(c(1, 2, 4), 7)
   expect_identical(h, c(1, 2, 4))
   # 1.5 and 2 + 1e-10 are not rounding distances
-  expect_identical(sondage:::.snap_whole(c(1.5, 2 + 1e-10, 3 - 1e-10)),
-                   c(1.5, 2 + 1e-10, 3 - 1e-10))
+  expect_identical(
+    sondage:::.snap_whole(c(1.5, 2 + 1e-10, 3 - 1e-10)),
+    c(1.5, 2 + 1e-10, 3 - 1e-10)
+  )
   # A value next to zero is not a whole number of hits
   expect_identical(sondage:::.snap_whole(c(1e-17, 0)), c(1e-17, 0))
-  expect_identical(sondage:::.snap_whole(c(a = 2 + 4.4e-16, b = 1 - 2.2e-16)),
-                   c(a = 2, b = 1))
+  expect_identical(
+    sondage:::.snap_whole(c(a = 2 + 4.4e-16, b = 1 - 2.2e-16)),
+    c(a = 2, b = 1)
+  )
 })
 
 test_that("expected_hits() of a design returns whole hits whole", {
@@ -120,7 +131,9 @@ test_that("expected_hits() of a design returns whole hits whole", {
     x <- as.numeric(sample.int(50L, 12L, replace = TRUE))
     h <- expected_hits(x, n)
     w <- which(h == round(h) & h >= 1)
-    if (length(w) == 0L) next
+    if (length(w) == 0L) {
+      next
+    }
     designs <- list(
       chromy = unequal_prob_wr(h, method = "chromy"),
       multinomial = unequal_prob_wr(h, method = "multinomial"),
@@ -155,12 +168,17 @@ test_that("no method refuses a threshold frame of inclusion_prob()", {
     for (m in setdiff(names(sondage:::.wor_specs), "poisson")) {
       res[[m]] <- err_class(unequal_prob_wor(pik, method = m))
     }
-    expect_identical(unname(res), rep("ok", length(res)),
-                     info = paste(names(res)[res != "ok"], collapse = " "))
+    expect_identical(
+      unname(res),
+      rep("ok", length(res)),
+      info = paste(names(res)[res != "ok"], collapse = " ")
+    )
     seen <- union(seen, names(res))
   }
-  expect_setequal(seen, c("cube", "lpm2", "scps",
-                          setdiff(names(sondage:::.wor_specs), "poisson")))
+  expect_setequal(
+    seen,
+    c("cube", "lpm2", "scps", setdiff(names(sondage:::.wor_specs), "poisson"))
+  )
 })
 
 test_that("no method refuses whole hits of expected_hits()", {

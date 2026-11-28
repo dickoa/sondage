@@ -85,7 +85,7 @@ test_that("systematic PPS batch never writes out of bounds (audit crash)", {
   # That input is now rejected; the sampler itself must return exactly n
   # for every replicate of a valid design.
   set.seed(4)
-  p <- c(0.95, 0.04, 0.20, 0.81)  # sums to 2 exactly
+  p <- c(0.95, 0.04, 0.20, 0.81) # sums to 2 exactly
   s <- unequal_prob_wor(p, "systematic", nrep = 5000)
   expect_identical(dim(s$sample), c(2L, 5000L))
   expect_true(all(s$sample >= 1L & s$sample <= 4L))
@@ -105,8 +105,7 @@ test_that("balanced batch size mismatches fail before writing past a column", {
   # boundary, 0, and every replicate has its five units. A frame that
   # still misses its size is in test-lpm2.R.
   set.seed(1)
-  s <- balanced_wor(pik, spread = spread, method = "lpm2", nrep = 3,
-                    eps = 0.45)
+  s <- balanced_wor(pik, spread = spread, method = "lpm2", nrep = 3, eps = 0.45)
   expect_identical(dim(s$sample), c(5L, 3L))
 
   # With this deliberately extreme eps, Windows can hit SCPS's defensive
@@ -131,8 +130,14 @@ test_that("balanced batch size mismatches fail before writing past a column", {
   for (strata in list(NULL, rep(1L, length(pik)))) {
     set.seed(1)
     e <- tryCatch(
-      balanced_wor(pik, aux = aux, strata = strata, method = "cube",
-                   nrep = 3, eps = 0.45),
+      balanced_wor(
+        pik,
+        aux = aux,
+        strata = strata,
+        method = "cube",
+        nrep = 3,
+        eps = 0.45
+      ),
       error = function(e) e
     )
     expect_s3_class(e, "sondage_error_invalid_sample")
@@ -156,7 +161,7 @@ test_that("CPS zero-work design initializes its weight buffer", {
 
 test_that("near-boundary interior pik are sampled, not snapped", {
   # pik close to (but not exactly) 0/1 stay in the design
-  p <- c(1e-9, 1 - 1e-9, 0.5, 0.5)  # sums to 2 within fp tolerance
+  p <- c(1e-9, 1 - 1e-9, 0.5, 0.5) # sums to 2 within fp tolerance
   s <- suppressWarnings(unequal_prob_wor(p, "systematic"))
   expect_identical(length(s$sample), 2L)
   # unit 2 selected with prob 1 - 1e-9: must be present in practice
@@ -271,8 +276,12 @@ test_that("CPS full and sampled_only joint probabilities agree", {
   J_full <- joint_inclusion_prob(s)
   J_sub <- joint_inclusion_prob(s, sampled_only = TRUE)
   idx <- s$sample
-  expect_equal(J_sub, J_full[idx, idx, drop = FALSE], tolerance = 1e-10,
-               ignore_attr = TRUE)
+  expect_equal(
+    J_sub,
+    J_full[idx, idx, drop = FALSE],
+    tolerance = 1e-10,
+    ignore_attr = TRUE
+  )
 })
 
 ## Audit #5: scale-invariant size conversion
@@ -281,8 +290,12 @@ test_that("inclusion_prob is invariant to positive rescaling", {
   x <- c(1, 2, 3, 4, 10)
   base <- inclusion_prob(x, 2)
   for (c_scale in c(1e-300, 1e-30, 1, 1e30, 1e300)) {
-    expect_equal(inclusion_prob(x * c_scale, 2), base, tolerance = 1e-12,
-                 info = paste("scale", c_scale))
+    expect_equal(
+      inclusion_prob(x * c_scale, 2),
+      base,
+      tolerance = 1e-12,
+      info = paste("scale", c_scale)
+    )
   }
 })
 
@@ -311,8 +324,7 @@ test_that("cube conditioning removes exactly dependent columns", {
   pik <- rep(0.2, 10)
 
   # scalar multiples and duplicates reduce to one column
-  z <- sondage:::.condition_cube_aux(cbind(x, 2 * x, x), pik,
-                                     qr_tol = 1e-8)
+  z <- sondage:::.condition_cube_aux(cbind(x, 2 * x, x), pik, qr_tol = 1e-8)
   expect_identical(ncol(z), 1L)
   expect_identical(qr(z)$rank, 1L)
 
@@ -321,8 +333,7 @@ test_that("cube conditioning removes exactly dependent columns", {
   expect_identical(ncol(z2), 2L)
 
   # constant column is dropped (zero weighted variance after centering)
-  z3 <- sondage:::.condition_cube_aux(cbind(rep(1, 10), x), pik,
-                                      qr_tol = 1e-8)
+  z3 <- sondage:::.condition_cube_aux(cbind(rep(1, 10), x), pik, qr_tol = 1e-8)
   expect_identical(ncol(z3), 1L)
 })
 
@@ -375,8 +386,12 @@ test_that("systematic JIP matches direct interval reference", {
     pik <- inclusion_prob(exp(rnorm(N)), 8)
     s <- unequal_prob_wor(pik, "systematic")
     J <- joint_inclusion_prob(s)
-    expect_equal(unclass(J), sys_jip_ref(pik), tolerance = 1e-10,
-                 ignore_attr = TRUE)
+    expect_equal(
+      unclass(J),
+      sys_jip_ref(pik),
+      tolerance = 1e-10,
+      ignore_attr = TRUE
+    )
     expect_lt(max(abs(rowSums(J) - sum(pik) * pik)), 1e-8)
   }
 })
@@ -413,10 +428,16 @@ test_that("equal-probability batch draws normalize near-integer n", {
     expect_identical(one$n, 3L, info = method)
     expect_identical(many$n, 3L, info = method)
     expect_identical(dim(many$sample), c(3L, 2L), info = method)
-    expect_error(equal_prob_wor(10, 3 + 5e-5, method = method),
-                 "not close to an integer", info = method)
-    expect_error(equal_prob_wor(10, 3 + 5e-5, method = method, nrep = 2),
-                 "not close to an integer", info = method)
+    expect_error(
+      equal_prob_wor(10, 3 + 5e-5, method = method),
+      "not close to an integer",
+      info = method
+    )
+    expect_error(
+      equal_prob_wor(10, 3 + 5e-5, method = method, nrep = 2),
+      "not close to an integer",
+      info = method
+    )
   }
 })
 
@@ -445,7 +466,10 @@ test_that("optimized batch paths preserve sequential single-draw streams", {
   batch <- equal_prob_wr(20, 5, nrep = 4)
   set.seed(12)
   singles <- lapply(seq_len(4), function(i) equal_prob_wr(20, 5))
-  expect_identical(batch$sample, do.call(cbind, lapply(singles, `[[`, "sample")))
+  expect_identical(
+    batch$sample,
+    do.call(cbind, lapply(singles, `[[`, "sample"))
+  )
   expect_identical(batch$hits, do.call(cbind, lapply(singles, `[[`, "hits")))
 
   hits <- c(0.2, 0.5, 0.8, 0.5)
@@ -455,7 +479,8 @@ test_that("optimized batch paths preserve sequential single-draw streams", {
     set.seed(12)
     singles <- lapply(seq_len(4), function(i) unequal_prob_wr(hits, method))
     expect_identical(
-      batch$sample, do.call(cbind, lapply(singles, `[[`, "sample"))
+      batch$sample,
+      do.call(cbind, lapply(singles, `[[`, "sample"))
     )
     expect_identical(batch$hits, do.call(cbind, lapply(singles, `[[`, "hits")))
   }
@@ -510,7 +535,11 @@ test_that("cube option validation agrees between single and batch paths", {
   for (nrep in c(1L, 2L)) {
     expect_no_error(
       balanced_wor(
-        pik, aux = aux, nrep = nrep, condition_aux = TRUE, qr_tol = 0
+        pik,
+        aux = aux,
+        nrep = nrep,
+        condition_aux = TRUE,
+        qr_tol = 0
       )
     )
     expect_error(

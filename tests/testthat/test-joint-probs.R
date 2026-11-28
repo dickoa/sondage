@@ -606,8 +606,10 @@ test_that("sampled_only gives the same marginal defect warning for HE", {
   # probabilities, and these frames sum to 2; sps keeps the approximation
   s <- unequal_prob_wor(pik_skewed, method = "sps")
   expect_warning(joint_inclusion_prob(s), "marginal defect")
-  expect_warning(joint_inclusion_prob(s, sampled_only = TRUE),
-                 class = "sondage_warning_high_entropy_defect")
+  expect_warning(
+    joint_inclusion_prob(s, sampled_only = TRUE),
+    class = "sondage_warning_high_entropy_defect"
+  )
 })
 
 test_that("sampled_only works with HE certainty units", {
@@ -917,8 +919,16 @@ test_that("the review's near-equal CPS example satisfies the fixed-size identiti
 })
 
 test_that("CPS joint probabilities mix exact ties, near ties and fixed units", {
-  p <- c(rep(0.3, 4), rep(0.3 + 1e-7, 3), 0.3 + 2e-6, 0.5, 0.1 + 1e-9, 0.1,
-         1, 0)
+  p <- c(
+    rep(0.3, 4),
+    rep(0.3 + 1e-7, 3),
+    0.3 + 2e-6,
+    0.5,
+    0.1 + 1e-9,
+    0.1,
+    1,
+    0
+  )
   p[9] <- p[9] + (round(sum(p)) - sum(p))
   J <- joint_inclusion_prob(unequal_prob_wor(p, method = "cps"))
   Jex <- cps_exact_jip(p)

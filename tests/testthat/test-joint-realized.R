@@ -28,7 +28,9 @@ law_cps <- function(pik) {
   pr <- pr / sum(pr)
   for (k in seq_len(ncol(S))) {
     s <- val[S[, k]]
-    if (d$use_complement == 1L) s <- setdiff(val, s)
+    if (d$use_complement == 1L) {
+      s <- setdiff(val, s)
+    }
     s <- c(cert, s)
     J[s, s] <- J[s, s] + pr[k]
   }
@@ -92,11 +94,13 @@ law_brewer_two <- function(pik) {
   n <- sum(p)
   first <- p * (n - p) / pmax(n - 2 * p, 1e-15)
   first <- first / sum(first)
-  for (a in seq_along(val)) for (b in seq_along(val)) {
-    if (a != b) {
-      second <- p[b] / (sum(p) - p[a])
-      J[val[a], val[b]] <- J[val[a], val[b]] + first[a] * second
-      J[val[b], val[a]] <- J[val[b], val[a]] + first[a] * second
+  for (a in seq_along(val)) {
+    for (b in seq_along(val)) {
+      if (a != b) {
+        second <- p[b] / (sum(p) - p[a])
+        J[val[a], val[b]] <- J[val[a], val[b]] + first[a] * second
+        J[val[b], val[a]] <- J[val[b], val[a]] + first[a] * second
+      }
     }
   }
   diag(J) <- rowSums(J)
@@ -120,10 +124,14 @@ law_systematic <- function(pik) {
   v <- pik[val]
   n <- round(sum(v))
   repeat {
-    if (n == 0 || !length(v)) break
+    if (n == 0 || !length(v)) {
+      break
+    }
     v <- v * (n / sum(v))
     up <- v >= 1
-    if (!any(up)) break
+    if (!any(up)) {
+      break
+    }
     r[val[up]] <- 1
     val <- val[!up]
     v <- v[!up]
@@ -136,15 +144,19 @@ law_systematic <- function(pik) {
     r[val] <- hi - lo
     piece <- function(a, b, c, d) {
       tot <- 0
-      for (k in -1:1) tot <- tot + max(0, min(b, d + k) - max(a, c + k))
+      for (k in -1:1) {
+        tot <- tot + max(0, min(b, d + k) - max(a, c + k))
+      }
       tot
     }
-    for (i in seq_along(val)) for (j in seq_along(val)) {
-      if (i < j) {
-        a <- lo[i] %% 1
-        c <- lo[j] %% 1
-        o <- piece(a, a + (hi[i] - lo[i]), c, c + (hi[j] - lo[j]))
-        J[val[i], val[j]] <- J[val[j], val[i]] <- o
+    for (i in seq_along(val)) {
+      for (j in seq_along(val)) {
+        if (i < j) {
+          a <- lo[i] %% 1
+          c <- lo[j] %% 1
+          o <- piece(a, a + (hi[i] - lo[i]), c, c + (hi[j] - lo[j]))
+          J[val[i], val[j]] <- J[val[j], val[i]] <- o
+        }
       }
     }
   }
@@ -171,10 +183,16 @@ realized_frames <- function() {
     all_but_one = c(0.8, 0.7, 0.5 + 2e-11, 0),
     equal = rep(0.4, 5),
     ## the calibration stops 5.16e-8 short on unit 6 and warns
-    stopped = c(1.0937509177606842e-09, 8.9756129408465309e-12,
-                2.1200565606305265e-07, 7.5466562578880303e-06,
-                0.94855261815558167, 0.31196171338578804,
-                0.73947790869398966, 7.4761229176772733e-17)
+    stopped = c(
+      1.0937509177606842e-09,
+      8.9756129408465309e-12,
+      2.1200565606305265e-07,
+      7.5466562578880303e-06,
+      0.94855261815558167,
+      0.31196171338578804,
+      0.73947790869398966,
+      7.4761229176772733e-17
+    )
   )
 }
 
@@ -212,7 +230,9 @@ test_that("an exact joint is the law of its draw, diagonal included", {
     for (fn in names(frames)) {
       p <- frames[[fn]]
       # Brewer's joint is exact with two draws among the units below 1
-      if (m == "brewer" && round(sum(p[p < 1])) != 2) next
+      if (m == "brewer" && round(sum(p[p < 1])) != 2) {
+        next
+      }
       L <- realized_laws[[m]](p)
       key <- paste(m, fn)
       J <- quiet_cps(joint_inclusion_prob(p, method = m))
@@ -229,17 +249,27 @@ test_that("an exact joint is the law of its draw, diagonal included", {
       # The reordered subset reads the same entries
       idx <- rev(seq_along(p))[seq_len(min(4L, length(p)))]
       Js <- quiet_cps(joint_inclusion_prob(p, method = m, sample = idx))
-      expect_equal(unname(Js), unname(J[idx, idx]), tolerance = 1e-14,
-                   label = paste(key, "subset"))
+      expect_equal(
+        unname(Js),
+        unname(J[idx, idx]),
+        tolerance = 1e-14,
+        label = paste(key, "subset")
+      )
       # The design route gives the numeric route's matrix
       set.seed(5)
       s <- quiet_cps(unequal_prob_wor(p, method = m))
-      expect_identical(quiet_cps(joint_inclusion_prob(s)), J,
-                       label = paste(key, "design"))
+      expect_identical(
+        quiet_cps(joint_inclusion_prob(s)),
+        J,
+        label = paste(key, "design")
+      )
       expect_identical(
         unname(quiet_cps(joint_inclusion_prob(s, sampled_only = TRUE))),
-        unname(quiet_cps(joint_inclusion_prob(p, method = m,
-                                              sample = s$sample))),
+        unname(quiet_cps(joint_inclusion_prob(
+          p,
+          method = m,
+          sample = s$sample
+        ))),
         label = paste(key, "sampled_only")
       )
       seen <- c(seen, key)
@@ -248,9 +278,14 @@ test_that("an exact joint is the law of its draw, diagonal included", {
   two <- vapply(frames, function(p) round(sum(p[p < 1])) == 2, logical(1))
   expect_setequal(
     seen,
-    c(as.vector(outer(c("cps", "sampford", "systematic"), names(frames),
-                      paste)),
-      paste("brewer", names(frames)[two]))
+    c(
+      as.vector(outer(
+        c("cps", "sampford", "systematic"),
+        names(frames),
+        paste
+      )),
+      paste("brewer", names(frames)[two])
+    )
   )
   expect_gte(sum(two), 3L)
 })
@@ -261,7 +296,9 @@ test_that("rows sum to n times the diagonal, and the covariance to 0", {
   for (m in names(realized_laws)) {
     for (fn in names(frames)) {
       p <- frames[[fn]]
-      if (m == "brewer" && round(sum(p[p < 1])) != 2) next
+      if (m == "brewer" && round(sum(p[p < 1])) != 2) {
+        next
+      }
       key <- paste(m, fn)
       n <- round(sum(p))
       set.seed(5)
@@ -272,35 +309,61 @@ test_that("rows sum to n times the diagonal, and the covariance to 0", {
       # Frechet bounds of the diagonal
       od <- row(J) != col(J)
       expect_true(all(J[od] <= outer(d, d, pmin)[od] + 1e-15), label = key)
-      expect_true(all(J[od] >= pmax(outer(d, d, "+") - 1, 0)[od] - 1e-15),
-                  label = key)
+      expect_true(
+        all(J[od] >= pmax(outer(d, d, "+") - 1, 0)[od] - 1e-15),
+        label = key
+      )
       # pik within the residue of the sum, or the calibration tolerance
       # (5.16e-8 on the frame where the calibration warns)
-      expect_lt(max(abs(d - p)), if (fn == "stopped") 1e-7 else 1e-9,
-                label = key)
-      C <- suppressWarnings(sampling_cov(s),
-                            classes = c("sondage_warning_cps_calibration",
-                                        "sondage_warning_zero_joint"))
+      expect_lt(
+        max(abs(d - p)),
+        if (fn == "stopped") 1e-7 else 1e-9,
+        label = key
+      )
+      C <- suppressWarnings(
+        sampling_cov(s),
+        classes = c(
+          "sondage_warning_cps_calibration",
+          "sondage_warning_zero_joint"
+        )
+      )
       expect_identical(unname(C), unname(J - outer(d, d)), label = key)
       expect_lt(max(abs(rowSums(C))), 1e-14, label = key)
-      expect_gt(min(eigen(C, symmetric = TRUE, only.values = TRUE)$values),
-                -1e-14, label = key)
+      expect_gt(
+        min(eigen(C, symmetric = TRUE, only.values = TRUE)$values),
+        -1e-14,
+        label = key
+      )
       # The sampled-only covariance is the same matrix, subset
-      Cs <- suppressWarnings(sampling_cov(s, sampled_only = TRUE),
-                             classes = c("sondage_warning_cps_calibration",
-                                         "sondage_warning_zero_joint"))
-      expect_equal(unname(Cs), unname(C[s$sample, s$sample]),
-                   tolerance = 1e-14, label = key)
+      Cs <- suppressWarnings(
+        sampling_cov(s, sampled_only = TRUE),
+        classes = c(
+          "sondage_warning_cps_calibration",
+          "sondage_warning_zero_joint"
+        )
+      )
+      expect_equal(
+        unname(Cs),
+        unname(C[s$sample, s$sample]),
+        tolerance = 1e-14,
+        label = key
+      )
       # The weighted form uses the same marginals
       W <- suppressWarnings(sampling_cov(s, weighted = TRUE))
-      expect_identical(unname(diag(W)),
-                       ifelse(d == 0, NA_real_, 1 - unname(d)), label = key)
+      expect_identical(
+        unname(diag(W)),
+        ifelse(d == 0, NA_real_, 1 - unname(d)),
+        label = key
+      )
       seen <- c(seen, key)
     }
   }
-  expect_length(seen, 3L * length(frames) +
-                  sum(vapply(frames, function(p) round(sum(p[p < 1])) == 2,
-                             logical(1))))
+  expect_length(
+    seen,
+    3L *
+      length(frames) +
+      sum(vapply(frames, function(p) round(sum(p[p < 1])) == 2, logical(1)))
+  )
 })
 
 test_that("a design that always draws its units has a covariance of 0", {
@@ -312,8 +375,11 @@ test_that("a design that always draws its units has a covariance of 0", {
     set.seed(1)
     s <- unequal_prob_wor(p, method = m)
     expect_identical(s$sample, 1:2, label = m)
-    expect_identical(unname(joint_inclusion_prob(s)), matrix(1, 2, 2),
-                     label = m)
+    expect_identical(
+      unname(joint_inclusion_prob(s)),
+      matrix(1, 2, 2),
+      label = m
+    )
     expect_identical(unname(sampling_cov(s)), matrix(0, 2, 2), label = m)
   }
   # The stored targets are unchanged
@@ -324,8 +390,10 @@ test_that("a design that always draws its units has a covariance of 0", {
 test_that("the covariance rows of the frame where CPS warns sum to 0", {
   # They missed 0 by 5.16e-8, the calibration error the warning reports
   p <- realized_frames()$stopped
-  w <- expect_warning(s <- unequal_prob_wor(p, method = "cps"),
-                      class = "sondage_warning_cps_calibration")
+  w <- expect_warning(
+    s <- unequal_prob_wor(p, method = "cps"),
+    class = "sondage_warning_cps_calibration"
+  )
   C <- quiet_cps(sampling_cov(s))
   expect_lt(max(abs(rowSums(C))), 1e-15)
   J <- quiet_cps(joint_inclusion_prob(s))
@@ -345,7 +413,9 @@ test_that("approximate and independent joints keep pik on the diagonal", {
   for (p in frames) {
     for (m in c("sps", "pareto", "brewer", "poisson")) {
       # Brewer's joint is exact on the two small frames
-      if (m == "brewer" && sondage:::.brewer_exact_route(p) != "none") next
+      if (m == "brewer" && sondage:::.brewer_exact_route(p) != "none") {
+        next
+      }
       J <- suppressWarnings(joint_inclusion_prob(p, method = m))
       expect_identical(unname(diag(J)), p, label = m)
       set.seed(2)
@@ -359,18 +429,24 @@ test_that("approximate and independent joints keep pik on the diagonal", {
   s <- equal_prob_wor(7, 3)
   expect_identical(unname(diag(joint_inclusion_prob(s))), rep(3 / 7, 7))
   cube <- balanced_wor(c(0.5, 0.5, 0.25, 0.75), aux = 1:4)
-  expect_identical(unname(diag(suppressWarnings(joint_inclusion_prob(cube)))),
-                   cube$pik)
+  expect_identical(
+    unname(diag(suppressWarnings(joint_inclusion_prob(cube)))),
+    cube$pik
+  )
 })
 
 test_that("a registered joint_fn is still centered on the design's pik", {
   on.exit(if (is_registered_method("held")) unregister_method("held"))
   register_method(
-    "held", "wor", function(pik, n, ...) seq_len(n),
+    "held",
+    "wor",
+    function(pik, n, ...) seq_len(n),
     joint_fn = function(pik, sample_idx = NULL, ...) {
       J <- outer(pik, pik) * 0.9
-      diag(J) <- pik * (1 + 1e-12)   # within the diagonal tolerance
-      if (!is.null(sample_idx)) J <- J[sample_idx, sample_idx, drop = FALSE]
+      diag(J) <- pik * (1 + 1e-12) # within the diagonal tolerance
+      if (!is.null(sample_idx)) {
+        J <- J[sample_idx, sample_idx, drop = FALSE]
+      }
       J
     }
   )
@@ -400,7 +476,11 @@ test_that("Sampford's marginals come out of every route of the recurrence", {
     expect_lt(max(abs(d - p)), 1e-9, label = info)
     idx <- c(N, 1L, N - 3L, 7L)
     Js <- joint_inclusion_prob(p, method = "sampford", sample = idx)
-    expect_equal(unname(Js), unname(J[idx, idx]), tolerance = 1e-12,
-                 label = info)
+    expect_equal(
+      unname(Js),
+      unname(J[idx, idx]),
+      tolerance = 1e-12,
+      label = info
+    )
   }
 })

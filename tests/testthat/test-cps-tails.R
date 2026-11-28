@@ -120,17 +120,32 @@ test_that("frames mixing units near 0 and near 1 are met", {
   # units left out lost them: pool 73 of the review sweep was off by a
   # factor 4.2, with a non-convergence warning, and pool 62 by 1.7e-4
   pools <- list(
-    p62 = c(0.8625691769842132, 0.13710062654860267, 0.99999999999996081,
-            6.5047068971141545e-05, 0.00026514939825211255),
-    p73 = c(0.00016313588262764585, 0.99999943581317463, 0.99999943581317463,
-            0.99984081342515041, 0.99999943581317463, 0.99999943581317463,
-            2.0885961149700387e-19, 0.99999943581317463, 0.99999943581317463,
-            0.99999943581317463)
+    p62 = c(
+      0.8625691769842132,
+      0.13710062654860267,
+      0.99999999999996081,
+      6.5047068971141545e-05,
+      0.00026514939825211255
+    ),
+    p73 = c(
+      0.00016313588262764585,
+      0.99999943581317463,
+      0.99999943581317463,
+      0.99984081342515041,
+      0.99999943581317463,
+      0.99999943581317463,
+      2.0885961149700387e-19,
+      0.99999943581317463,
+      0.99999943581317463,
+      0.99999943581317463
+    )
   )
   for (nm in names(pools)) {
     pik <- pools[[nm]]
-    expect_null(attr(.Call(sondage:::C_cps_design, pik), "cps_calibration"),
-                label = nm)
+    expect_null(
+      attr(.Call(sondage:::C_cps_design, pik), "cps_calibration"),
+      label = nm
+    )
     law <- cps_law(pik)
     expect_lt(max(abs(small_side_error(pik, law))), 1e-6, label = nm)
   }
@@ -238,6 +253,5 @@ test_that("the warning prints the relative tolerance of a subnormal target", {
   )
   expect_true(w$worst_relative)
   expect_identical(w$worst_tolerance, 0)
-  expect_match(conditionMessage(w), "relative tolerance of 1e-06",
-               fixed = TRUE)
+  expect_match(conditionMessage(w), "relative tolerance of 1e-06", fixed = TRUE)
 })

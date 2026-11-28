@@ -78,13 +78,16 @@ test_that("a design with no joint quantity says so at any N", {
   expect_s3_class(e, "sondage_error_no_joint")
   expect_identical(e$quantity, "joint_expected_hits")
   expect_error(sampling_cov(wr), class = "sondage_error_no_joint")
-  register_method("rs_no_joint", "wor",
-                  sample_fn = function(pik, n, ...) seq_len(n))
+  register_method("rs_no_joint", "wor", sample_fn = function(pik, n, ...) {
+    seq_len(n)
+  })
   on.exit(unregister_method("rs_no_joint"), add = TRUE)
   rg <- unequal_prob_wor(c(rep(0.5, 10000), 1, 0), method = "rs_no_joint")
   expect_error(joint_inclusion_prob(rg), class = "sondage_error_no_joint")
   # A design with joints still gets the size error
   big <- unequal_prob_wor(rep(0.01, 10100), method = "brewer")
-  expect_error(joint_inclusion_prob(big),
-               class = "sondage_error_dense_too_large")
+  expect_error(
+    joint_inclusion_prob(big),
+    class = "sondage_error_dense_too_large"
+  )
 })

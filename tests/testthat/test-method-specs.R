@@ -150,8 +150,11 @@ test_that("method_spec returns correct metadata for EP methods", {
 test_that("method_spec returns correct metadata for balanced methods", {
   # "cube" names a method of balanced_wor() and of balanced_wr(), so the
   # dispatcher is needed, as for "srs" and "systematic"
-  expect_error(method_spec("cube"),
-               '"balanced_wor" or "balanced_wr"', fixed = TRUE)
+  expect_error(
+    method_spec("cube"),
+    '"balanced_wor" or "balanced_wr"',
+    fixed = TRUE
+  )
   spec <- method_spec("cube", dispatcher = "balanced_wor")
   expect_equal(spec$dispatcher, "balanced_wor")
   expect_equal(spec$type, "balanced_wor")
@@ -359,23 +362,38 @@ test_that("method_spec reports replacement for every method", {
   for (d in names(sondage:::.dispatcher_specs)) {
     for (m in names(sondage:::.dispatcher_specs[[d]])) {
       spec <- method_spec(m, dispatcher = d)
-      expect_identical(spec$replacement, if (endsWith(d, "_wr")) "wr" else "wor",
-                       label = paste(d, m))
+      expect_identical(
+        spec$replacement,
+        if (endsWith(d, "_wr")) "wr" else "wor",
+        label = paste(d, m)
+      )
       seen <- c(seen, d)
     }
   }
-  expect_setequal(seen, c("equal_prob_wor", "equal_prob_wr",
-                          "unequal_prob_wor", "unequal_prob_wr",
-                          "balanced_wor", "balanced_wr"))
+  expect_setequal(
+    seen,
+    c(
+      "equal_prob_wor",
+      "equal_prob_wr",
+      "unequal_prob_wor",
+      "unequal_prob_wr",
+      "balanced_wor",
+      "balanced_wr"
+    )
+  )
   # Balanced methods: one type family, both kinds of replacement
   expect_identical(method_spec("cube", "balanced_wor")$replacement, "wor")
   expect_identical(method_spec("cube", "balanced_wr")$replacement, "wr")
 
-  register_method("ms_rep_wr", "wr",
-                  sample_fn = function(hits, n, ...) rep(1L, n))
+  register_method("ms_rep_wr", "wr", sample_fn = function(hits, n, ...) {
+    rep(1L, n)
+  })
   on.exit(unregister_method("ms_rep_wr"), add = TRUE)
-  register_method("ms_rep_bal", "balanced",
-                  sample_fn = function(pik, n = NULL, ...) 1L)
+  register_method(
+    "ms_rep_bal",
+    "balanced",
+    sample_fn = function(pik, n = NULL, ...) 1L
+  )
   on.exit(unregister_method("ms_rep_bal"), add = TRUE)
   expect_identical(method_spec("ms_rep_wr")$replacement, "wr")
   expect_identical(method_spec("ms_rep_bal")$replacement, "wor")

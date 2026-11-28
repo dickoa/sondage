@@ -325,7 +325,7 @@ test_that("sps selects all valid units when round(sum(pik)) == n_valid", {
   # all pik strictly below 1 (not certainty units) but their sum is N to
   # floating-point accuracy, so every valid unit must be selected.
   pik <- rep(1 - 1e-12, 10)
-  expect_lt(max(pik), 1)          # not classified as certainty
+  expect_lt(max(pik), 1) # not classified as certainty
   expect_equal(round(sum(pik)), 10L)
   s <- unequal_prob_wor(pik, method = "sps")
   expect_equal(sort(s$sample), 1:10)

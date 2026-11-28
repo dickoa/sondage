@@ -164,7 +164,10 @@ test_that("inclusion_prob survives extreme size ratios", {
     c(0.125, 0.375, 1, 1)
   )
   # The message reports n to 15 digits.
-  expect_error(inclusion_prob(c(0, 5, 5), n = 2 + 1e-9), "'n' \\(2.000000001\\)")
+  expect_error(
+    inclusion_prob(c(0, 5, 5), n = 2 + 1e-9),
+    "'n' \\(2.000000001\\)"
+  )
 })
 
 test_that("inclusion_prob matches an exact solution across extreme ratios", {
@@ -177,7 +180,9 @@ test_that("inclusion_prob matches an exact solution across extreme ratios", {
     lx <- log(x[o])
     P <- length(o)
     for (k in 0:(P - 1)) {
-      if (n - k <= 0) break
+      if (n - k <= 0) {
+        break
+      }
       rest <- lx[(k + 1):P]
       ll <- log(n - k) - (max(rest) + log(sum(exp(rest - max(rest)))))
       if (ll + lx[k + 1] <= 0) {
@@ -307,8 +312,11 @@ test_that("expected_hits rejects Inf in x", {
 
 test_that("expected_hits treats negative x as zero, as inclusion_prob does", {
   # It refused them while inclusion_prob() warned and treated them as 0
-  expect_warning(h <- expected_hits(c(10, -5, 30), n = 2), "negative",
-                 class = "sondage_warning")
+  expect_warning(
+    h <- expected_hits(c(10, -5, 30), n = 2),
+    "negative",
+    class = "sondage_warning"
+  )
   expect_equal(h, c(0.5, 0, 1.5))
 })
 
@@ -406,13 +414,17 @@ test_that("inclusion_prob rejects NA, NaN, Inf at the R layer", {
 
 test_that("a sum near a whole number prints its gap", {
   # Six significant digits printed 1.999999998 as 2, hiding the reason
-  e <- tryCatch(unequal_prob_wor(c(0.5, 0.5, 0.999999998)),
-                error = function(e) e)
-  expect_match(conditionMessage(e),
-               "sum(pik) = 1.999999998 is not close to an integer (2e-09 from 2",
-               fixed = TRUE)
-  e <- tryCatch(unequal_prob_wr(c(0.5, 0.5, 0.999999998)),
-                error = function(e) e)
+  e <- tryCatch(
+    unequal_prob_wor(c(0.5, 0.5, 0.999999998)),
+    error = function(e) e
+  )
+  expect_match(
+    conditionMessage(e),
+    "sum(pik) = 1.999999998 is not close to an integer (2e-09 from 2",
+    fixed = TRUE
+  )
+  e <- tryCatch(unequal_prob_wr(c(0.5, 0.5, 0.999999998)), error = function(e) {
+    e
+  })
   expect_match(conditionMessage(e), "sum(hits) = 1.999999998", fixed = TRUE)
 })
-

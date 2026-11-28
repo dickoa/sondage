@@ -7,16 +7,17 @@
 
 pik8 <- rep(0.5, 8)
 aux8 <- cbind(c(1, 3, 2, 5, 4, 8, 6, 7))
-region <- c("North", "North", "South", "South", "East", "East", "West",
-            "West")
+region <- c("North", "North", "South", "South", "East", "East", "West", "West")
 
 test_that("character and factor strata draw as their integer codes do", {
   # By hand, codes in radix order of the labels: East 1, North 2, South 3,
   # West 4
   codes <- c(2L, 2L, 3L, 3L, 1L, 1L, 4L, 4L)
   expect_identical(sondage:::.check_strata(region, 8L), codes)
-  expect_identical(sondage:::.strata_labels(region),
-                   c("East", "North", "South", "West"))
+  expect_identical(
+    sondage:::.strata_labels(region),
+    c("East", "North", "South", "West")
+  )
   seen <- character(0)
   draws <- list(
     wor = function(st, nrep) {
@@ -47,27 +48,33 @@ test_that("character and factor strata draw as their integer codes do", {
 test_that("a factor is coded in the order of its levels, unused ones dropped", {
   f <- factor(region, levels = c("West", "South", "North", "East", "Centre"))
   # By hand: West 1, South 2, North 3, East 4; "Centre" has no unit
-  expect_identical(sondage:::.check_strata(f, 8L),
-                   c(3L, 3L, 2L, 2L, 4L, 4L, 1L, 1L))
-  expect_identical(sondage:::.strata_labels(f),
-                   c("West", "South", "North", "East"))
+  expect_identical(
+    sondage:::.check_strata(f, 8L),
+    c(3L, 3L, 2L, 2L, 4L, 4L, 1L, 1L)
+  )
+  expect_identical(
+    sondage:::.strata_labels(f),
+    c("West", "South", "North", "East")
+  )
   set.seed(2)
   a <- balanced_wor(pik8, aux = aux8, strata = f)$sample
   set.seed(2)
-  b <- balanced_wor(pik8, aux = aux8,
-                    strata = c(3, 3, 2, 2, 4, 4, 1, 1))$sample
+  b <- balanced_wor(pik8, aux = aux8, strata = c(3, 3, 2, 2, 4, 4, 1, 1))$sample
   expect_identical(a, b)
 })
 
 test_that("numeric strata are coded and drawn as before", {
   # Codes in increasing order of the numbers, whatever the gaps
-  expect_identical(sondage:::.check_strata(c(40, 40, 10, 10, 30, 30, 20, 20),
-                                           8L),
-                   c(4L, 4L, 1L, 1L, 3L, 3L, 2L, 2L))
+  expect_identical(
+    sondage:::.check_strata(c(40, 40, 10, 10, 30, 30, 20, 20), 8L),
+    c(4L, 4L, 1L, 1L, 3L, 3L, 2L, 2L)
+  )
   expect_identical(sondage:::.strata_labels(c(40, 40, 10, 10)), c("10", "40"))
   # Labels that look like numbers are labels: "10" sorts before "2"
-  expect_identical(sondage:::.check_strata(c("2", "10", "2", "10"), 4L),
-                   c(2L, 1L, 2L, 1L))
+  expect_identical(
+    sondage:::.check_strata(c("2", "10", "2", "10"), 4L),
+    c(2L, 1L, 2L, 1L)
+  )
 })
 
 test_that("warnings and conditions name the strata as the caller wrote them", {
@@ -86,8 +93,10 @@ test_that("warnings and conditions name the strata as the caller wrote them", {
   expect_identical(w$strata, c("b", "a"))
   # A whole stratum beside two that are not: only those two are named
   w <- expect_warning(
-    balanced_wor(c(rep(0.4, 5), rep(0.3, 10)),
-                 strata = rep(c("whole", "half1", "half2"), each = 5)),
+    balanced_wor(
+      c(rep(0.4, 5), rep(0.3, 10)),
+      strata = rep(c("whole", "half1", "half2"), each = 5)
+    ),
     class = "sondage_warning_stratum_size_not_integer"
   )
   expect_identical(w$strata, c("half1", "half2"))
@@ -116,10 +125,16 @@ test_that("invalid strata are refused, whatever their type", {
   )
   seen <- character(0)
   for (nm in names(bad)) {
-    expect_error(balanced_wor(pik8, strata = bad[[nm]]), pattern[[nm]],
-                 class = "sondage_error")
-    expect_error(balanced_wr(pik8, strata = bad[[nm]]), pattern[[nm]],
-                 class = "sondage_error")
+    expect_error(
+      balanced_wor(pik8, strata = bad[[nm]]),
+      pattern[[nm]],
+      class = "sondage_error"
+    )
+    expect_error(
+      balanced_wr(pik8, strata = bad[[nm]]),
+      pattern[[nm]],
+      class = "sondage_error"
+    )
     seen <- c(seen, nm)
   }
   expect_setequal(seen, names(bad))
@@ -128,7 +143,9 @@ test_that("invalid strata are refused, whatever their type", {
 test_that("a registered method receives dense codes for labelled strata", {
   got <- new.env()
   register_method(
-    "lab_strata", type = "balanced_wor", supports_strata = TRUE,
+    "lab_strata",
+    type = "balanced_wor",
+    supports_strata = TRUE,
     sample_fn = function(pik, n = NULL, aux = NULL, strata = NULL, ...) {
       got$strata <- strata
       # One unit per stratum: the first of each
@@ -141,14 +158,18 @@ test_that("a registered method receives dense codes for labelled strata", {
   expect_identical(s$sample, c(1L, 3L, 5L, 7L))
   # A method that misses a take is told which stratum, by its label
   register_method(
-    "lab_miss", type = "balanced_wor", supports_strata = TRUE,
+    "lab_miss",
+    type = "balanced_wor",
+    supports_strata = TRUE,
     sample_fn = function(pik, n = NULL, aux = NULL, strata = NULL, ...) {
       c(1L, 2L, 3L, 5L)
     }
   )
   on.exit(unregister_method("lab_miss"), add = TRUE)
-  e <- tryCatch(balanced_wor(pik8, strata = region, method = "lab_miss"),
-                error = function(e) e)
+  e <- tryCatch(
+    balanced_wor(pik8, strata = region, method = "lab_miss"),
+    error = function(e) e
+  )
   expect_s3_class(e, "sondage_error_invalid_sample")
   expect_true(all(c("North", "West") %in% e$strata))
 })

@@ -13,16 +13,24 @@ test_that("two draws give Sampford's joint probabilities", {
   for (r in 1:80) {
     N <- sample(3:80, 1)
     pik <- inclusion_prob(rgamma(N, runif(1, 0.3, 3)), 2)
-    if (r %% 4 == 0) pik <- c(pik, 1, 0, 1)[sample(N + 3)]
-    if (sum(pik > 0 & pik < 1) < 2) next
+    if (r %% 4 == 0) {
+      pik <- c(pik, 1, 0, 1)[sample(N + 3)]
+    }
+    if (sum(pik > 0 & pik < 1) < 2) {
+      next
+    }
     s <- unequal_prob_wor(pik, method = "brewer")
     expect_no_warning(J <- joint_inclusion_prob(s))
     S <- joint_inclusion_prob(pik, method = "sampford")
     expect_equal(unname(J), unname(S), tolerance = 1e-12)
-    expect_identical(unname(joint_inclusion_prob(s, sampled_only = TRUE)),
-                     unname(J[s$sample, s$sample]))
-    expect_identical(unname(joint_inclusion_prob(pik, method = "brewer")),
-                     unname(J))
+    expect_identical(
+      unname(joint_inclusion_prob(s, sampled_only = TRUE)),
+      unname(J[s$sample, s$sample])
+    )
+    expect_identical(
+      unname(joint_inclusion_prob(pik, method = "brewer")),
+      unname(J)
+    )
     checked <- checked + 1L
   }
   expect_gt(checked, 70L)
@@ -72,7 +80,9 @@ brewer_law <- function(pik) {
     rest <- setdiff(seq_len(m), s)
     q <- p[rest] * (n - a - p[rest]) / (n - a - p[rest] * (n - i + 1))
     q <- q / sum(q)
-    for (j in seq_along(rest)) walk(c(s, rest[j]), prob * q[j], i + 1)
+    for (j in seq_along(rest)) {
+      walk(c(s, rest[j]), prob * q[j], i + 1)
+    }
   }
   walk(integer(0), 1, 1)
   full <- outer(as.numeric(pik >= 1), as.numeric(pik >= 1))
@@ -114,10 +124,14 @@ test_that("small frames match the enumeration of the law", {
     N <- sample(5:10, 1)
     n <- sample(3:(N - 1), 1)
     pik <- inclusion_prob(rlnorm(N), n)
-    if (r %% 3 == 0) pik <- c(pik, 0, 1)[sample(N + 2)]
+    if (r %% 3 == 0) {
+      pik <- c(pik, 0, 1)[sample(N + 2)]
+    }
     live <- pik > 0 & pik < 1
     nd <- round(sum(pik[live]))
-    if (nd < 3) next
+    if (nd < 3) {
+      next
+    }
     expect_identical(sondage:::.brewer_exact_route(pik), "enumerate")
     expect_no_warning(J <- joint_inclusion_prob(pik, method = "brewer"))
     L <- brewer_law(pik)
@@ -127,26 +141,43 @@ test_that("small frames match the enumeration of the law", {
     # Pairs with a unit at 1 or at 0
     one <- which(pik >= 1)
     zero <- which(pik <= 0)
-    if (length(one)) expect_identical(unname(J[one[1], ]), unname(diag(J)))
-    if (length(zero)) expect_true(all(J[zero[1], ] == 0))
+    if (length(one)) {
+      expect_identical(unname(J[one[1], ]), unname(diag(J)))
+    }
+    if (length(zero)) {
+      expect_true(all(J[zero[1], ] == 0))
+    }
     # The design route and both submatrix routes read the same matrix
     set.seed(r)
     s <- unequal_prob_wor(pik, method = "brewer")
     expect_identical(unname(joint_inclusion_prob(s)), unname(J))
-    expect_identical(unname(joint_inclusion_prob(s, sampled_only = TRUE)),
-                     unname(J[s$sample, s$sample]))
+    expect_identical(
+      unname(joint_inclusion_prob(s, sampled_only = TRUE)),
+      unname(J[s$sample, s$sample])
+    )
     idx <- sample(length(pik), 3)
     expect_identical(
       unname(joint_inclusion_prob(pik, method = "brewer", sample = idx)),
       unname(J[idx, idx])
     )
-    seen <- union(seen, paste(
-      "draws", min(nd, 4L), if (length(one)) "certain" else "plain"
-    ))
+    seen <- union(
+      seen,
+      paste(
+        "draws",
+        min(nd, 4L),
+        if (length(one)) "certain" else "plain"
+      )
+    )
   }
-  expect_setequal(seen, c(
-    "draws 3 plain", "draws 4 plain", "draws 3 certain", "draws 4 certain"
-  ))
+  expect_setequal(
+    seen,
+    c(
+      "draws 3 plain",
+      "draws 4 plain",
+      "draws 3 certain",
+      "draws 4 certain"
+    )
+  )
 })
 
 test_that("the exact matrix matches Brewer's draws", {
@@ -162,8 +193,11 @@ test_that("the exact matrix matches Brewer's draws", {
   se <- sqrt(J[off] * (1 - J[off]) / 200000)
   expect_lt(max(abs(freq[off] - J[off]) / se), 4.5)
   # The approximation is 40 standard errors away on the pair (1, 8)
-  expect_gt(abs(freq[1, 8] - he_jip(pik)[1, 8]) /
-              sqrt(J[1, 8] * (1 - J[1, 8]) / 200000), 20)
+  expect_gt(
+    abs(freq[1, 8] - he_jip(pik)[1, 8]) /
+      sqrt(J[1, 8] * (1 - J[1, 8]) / 200000),
+    20
+  )
   # Every Sen-Yates-Grundy weight is positive on this frame, and two were
   # negative with the approximation
   expect_true(all((outer(pik, pik) - J)[off] > 0))
@@ -211,16 +245,17 @@ test_that("the enumeration stops at its documented size", {
   outside <- 348L
   expect_lte(work(inside, 3), limit)
   expect_gt(work(outside, 3), limit)
-  expect_identical(sondage:::.brewer_exact_route(frame(inside, 3)),
-                   "enumerate")
+  expect_identical(sondage:::.brewer_exact_route(frame(inside, 3)), "enumerate")
   expect_identical(sondage:::.brewer_exact_route(frame(outside, 3)), "none")
   # Units at 0 and 1 do not count
   padded <- c(frame(inside, 3), rep(1, 5), rep(0, 5))
   expect_identical(sondage:::.brewer_exact_route(padded), "enumerate")
   # Outside, the matrix is the approximation; inside, it is not
   pik <- frame(outside, 3)
-  expect_identical(unname(joint_inclusion_prob(pik, method = "brewer")),
-                   unname(he_jip(pik)))
+  expect_identical(
+    unname(joint_inclusion_prob(pik, method = "brewer")),
+    unname(he_jip(pik))
+  )
   pik <- frame(inside, 3)
   J <- joint_inclusion_prob(pik, method = "brewer")
   expect_false(identical(unname(J), unname(he_jip(pik))))
@@ -228,13 +263,16 @@ test_that("the enumeration stops at its documented size", {
   expect_equal(unname(diag(J)), pik, tolerance = 1e-12)
   # Twenty units take any number of draws, twenty-one do not
   for (n in 3:19) {
-    expect_identical(sondage:::.brewer_exact_route(rep(n / 20, 20)),
-                     "enumerate")
+    expect_identical(
+      sondage:::.brewer_exact_route(rep(n / 20, 20)),
+      "enumerate"
+    )
   }
   expect_identical(sondage:::.brewer_exact_route(rep(20 / 21, 21)), "none")
   # A large frame is not enumerated, and one draw has no pairs to compute
   expect_identical(
-    sondage:::.brewer_exact_route(inclusion_prob(1:3000, 300)), "none"
+    sondage:::.brewer_exact_route(inclusion_prob(1:3000, 300)),
+    "none"
   )
   expect_identical(sondage:::.brewer_exact_route(c(0.2, 0.3, 0.5)), "none")
 })
@@ -280,15 +318,16 @@ test_that("Brewer's joint is exact exactly when the documented rule holds", {
   for (nm in names(frames)) {
     pik <- frames[[nm]]
     for (eps in c(1e-6, 0.1)) {
-      J <- suppressWarnings(joint_inclusion_prob(pik, method = "brewer",
-                                                 eps = eps))
+      J <- suppressWarnings(joint_inclusion_prob(
+        pik,
+        method = "brewer",
+        eps = eps
+      ))
       if (rule(pik)) {
-        expect_equal(unname(J), brewer_law(pik), tolerance = 1e-12,
-                     label = nm)
+        expect_equal(unname(J), brewer_law(pik), tolerance = 1e-12, label = nm)
         seen["exact"] <- seen["exact"] + 1L
       } else {
-        expect_identical(unname(J), unname(he_jip(pik, eps = eps)),
-                         label = nm)
+        expect_identical(unname(J), unname(he_jip(pik, eps = eps)), label = nm)
         seen["approximate"] <- seen["approximate"] + 1L
       }
     }

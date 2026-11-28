@@ -165,17 +165,23 @@ test_that("registered WOR joint_fn receives an explicitly declared eps", {
   seen <- new.env(parent = emptyenv())
   joint_fn <- function(pik, sample_idx = NULL, eps = 1e-6, ...) {
     seen$eps <- eps
-    if (!is.null(sample_idx)) pik <- pik[sample_idx]
+    if (!is.null(sample_idx)) {
+      pik <- pik[sample_idx]
+    }
     J <- outer(pik, pik)
     diag(J) <- pik
     J
   }
   register_method(
-    "toy_eps", "wor", sample_fn = toy_wor_sample, joint_fn = joint_fn
+    "toy_eps",
+    "wor",
+    sample_fn = toy_wor_sample,
+    joint_fn = joint_fn
   )
 
   s <- unequal_prob_wor(
-    c(0.2, 0.3, 0.15, 0.35, 0.5, 0.5), method = "toy_eps"
+    c(0.2, 0.3, 0.15, 0.35, 0.5, 0.5),
+    method = "toy_eps"
   )
   joint_inclusion_prob(s, eps = 0.4)
   expect_identical(seen$eps, 0.4)
@@ -186,16 +192,22 @@ test_that("registered WOR joint_fn receives an explicitly declared eps", {
 test_that("generic-owned arguments are not sent to undeclared formals", {
   on.exit(unregister_method("toy_no_eps"), add = TRUE)
   joint_fn <- function(pik, sample_idx = NULL) {
-    if (!is.null(sample_idx)) pik <- pik[sample_idx]
+    if (!is.null(sample_idx)) {
+      pik <- pik[sample_idx]
+    }
     J <- outer(pik, pik)
     diag(J) <- pik
     J
   }
   register_method(
-    "toy_no_eps", "wor", sample_fn = toy_wor_sample, joint_fn = joint_fn
+    "toy_no_eps",
+    "wor",
+    sample_fn = toy_wor_sample,
+    joint_fn = joint_fn
   )
   s <- unequal_prob_wor(
-    c(0.2, 0.3, 0.15, 0.35, 0.5, 0.5), method = "toy_no_eps"
+    c(0.2, 0.3, 0.15, 0.35, 0.5, 0.5),
+    method = "toy_no_eps"
   )
   # An eps the joint_fn does not take is refused, not silently dropped
   expect_error(joint_inclusion_prob(s, eps = 0.4), "takes no 'eps'")
@@ -329,13 +341,18 @@ test_that("registered WR joint_fn receives normalized hits and nsim", {
   joint_fn <- function(hits, sample_idx = NULL, nsim = 10000L, ...) {
     seen$hits <- hits
     seen$nsim <- nsim
-    if (!is.null(sample_idx)) hits <- hits[sample_idx]
+    if (!is.null(sample_idx)) {
+      hits <- hits[sample_idx]
+    }
     J <- outer(hits, hits)
     diag(J) <- hits
     J
   }
   register_method(
-    "toy_wr_nsim", "wr", sample_fn = sample_fn, joint_fn = joint_fn
+    "toy_wr_nsim",
+    "wr",
+    sample_fn = sample_fn,
+    joint_fn = joint_fn
   )
 
   # The sum misses 2 by 5e-11, inside the whole-number tolerance, so the
@@ -750,13 +767,19 @@ test_that("method_spec returns correct metadata for random-size PRN method", {
 test_that("register_method validates balanced-specific flags", {
   expect_error(
     register_method(
-      "x", "balanced", sample_fn = identity, supports_strata = NA
+      "x",
+      "balanced",
+      sample_fn = identity,
+      supports_strata = NA
     ),
     "TRUE or FALSE"
   )
   expect_error(
     register_method(
-      "x", "balanced", sample_fn = identity, supports_spread = NA
+      "x",
+      "balanced",
+      sample_fn = identity,
+      supports_spread = NA
     ),
     "TRUE or FALSE"
   )
@@ -777,7 +800,10 @@ test_that("register_method validates balanced-specific flags", {
     )
     expect_error(
       register_method(
-        "x", "wor", sample_fn = identity, supports_strata = value
+        "x",
+        "wor",
+        sample_fn = identity,
+        supports_strata = value
       ),
       "only applies to type",
       info = paste("supports_strata =", value)
@@ -1496,7 +1522,8 @@ test_that("probabilities defaults to unknown", {
 test_that("method_spec exposes registered implementations, NULL for built-ins", {
   on.exit(unregister_method("impl_expose"), add = TRUE)
   register_method(
-    "impl_expose", "wor",
+    "impl_expose",
+    "wor",
     sample_fn = toy_wor_sample,
     joint_fn = NULL
   )
@@ -1513,8 +1540,16 @@ test_that("method_spec exposes registered implementations, NULL for built-ins", 
 test_that("irrelevant positional capability values are rejected", {
   expect_error(
     register_method(
-      "irrelevant_positional", "wor", toy_wor_sample, NULL, TRUE,
-      "pps_brewer", TRUE, TRUE, FALSE, FALSE
+      "irrelevant_positional",
+      "wor",
+      toy_wor_sample,
+      NULL,
+      TRUE,
+      "pps_brewer",
+      TRUE,
+      TRUE,
+      FALSE,
+      FALSE
     ),
     "'supports_aux' only applies to type = \"balanced_wor\""
   )
@@ -1526,7 +1561,11 @@ test_that("built-in methods report their probabilities tier", {
     equal_prob_wor = c("srs", "systematic", "bernoulli"),
     equal_prob_wr = "srs",
     unequal_prob_wor = c(
-      "cps", "sampford", "brewer", "systematic", "poisson"
+      "cps",
+      "sampford",
+      "brewer",
+      "systematic",
+      "poisson"
     ),
     unequal_prob_wr = c("chromy", "multinomial", "systematic_mr"),
     balanced_wor = c("cube", "lpm2", "scps")
@@ -1542,8 +1581,7 @@ test_that("built-in methods report their probabilities tier", {
   }
   # The order-sampling pair honors pik to a documented approximation.
   for (m in c("sps", "pareto")) {
-    expect_identical(method_spec(m)$probabilities, "approximate",
-                     info = m)
+    expect_identical(method_spec(m)$probabilities, "approximate", info = m)
   }
 })
 
@@ -2032,8 +2070,10 @@ test_that("type \"balanced\" registers a \"balanced_wor\" method", {
     s <- balanced_wor(pik, aux = cbind(1:4), method = name)
     expect_s3_class(s, c("balanced", "unequal_prob", "wor"), exact = FALSE)
     expect_identical(dim(joint_inclusion_prob(s)), c(4L, 4L))
-    expect_error(unequal_prob_wor(pik, method = name),
-                 "registered as type 'balanced_wor'; use balanced_wor")
+    expect_error(
+      unequal_prob_wor(pik, method = name),
+      "registered as type 'balanced_wor'; use balanced_wor"
+    )
     unregister_method(name)
     seen <- c(seen, type)
   }
@@ -2050,14 +2090,20 @@ test_that("no method reports the former type name", {
   expect_setequal(types, c("wor", "wr", "balanced_wor", "balanced_wr"))
   # Balanced with replacement stays closed to registration
   expect_error(
-    register_method("alias_bwr", type = "balanced_wr",
-                    sample_fn = function(hits, n, ...) 1L),
+    register_method(
+      "alias_bwr",
+      type = "balanced_wr",
+      sample_fn = function(hits, n, ...) 1L
+    ),
     "'type' must be"
   )
   # A true abbreviation still warns
   expect_warning(
-    register_method("alias_abbr", type = "bal",
-                    sample_fn = function(pik, n = NULL, aux = NULL, ...) 1L),
+    register_method(
+      "alias_abbr",
+      type = "bal",
+      sample_fn = function(pik, n = NULL, aux = NULL, ...) 1L
+    ),
     class = "sondage_warning_partial_match"
   )
   unregister_method("alias_abbr")

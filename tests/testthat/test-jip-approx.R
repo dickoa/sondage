@@ -282,9 +282,10 @@ test_that("hajek_jip stays inside the Frechet bounds", {
     N <- sample(5:60, 1)
     p <- inclusion_prob(rlnorm(N, 0, 2), sample(2:5, 1))
     v <- p[p > 1e-6 & p < 1 - 1e-6]
-    if (all(p < 1 & p > 1e-6) &&
-        max(outer(v, v)[upper.tri(diag(length(v)))]) >
-          sum(v * (1 - v))) {
+    if (
+      all(p < 1 & p > 1e-6) &&
+        max(outer(v, v)[upper.tri(diag(length(v)))]) > sum(v * (1 - v))
+    ) {
       skewed[[length(skewed) + 1L]] <- p
     }
   }
@@ -294,11 +295,17 @@ test_that("hajek_jip stays inside the Frechet bounds", {
     J <- hajek_jip(p)
     expect_equal(J, oracle(p), tolerance = 1e-14, info = paste(i))
     od <- row(J) != col(J)
-    expect_true(all(J[od] >= pmax(0, outer(p, p, "+") - 1)[od]), info = paste(i))
+    expect_true(
+      all(J[od] >= pmax(0, outer(p, p, "+") - 1)[od]),
+      info = paste(i)
+    )
     expect_true(all(J[od] <= outer(p, p, pmin)[od]), info = paste(i))
     s <- sample(length(p), min(length(p), 4))
-    expect_identical(unname(hajek_jip(p, sample_idx = s)), J[s, s],
-                     info = paste(i))
+    expect_identical(
+      unname(hajek_jip(p, sample_idx = s)),
+      J[s, s],
+      info = paste(i)
+    )
   }
   expect_equal(hajek_jip(c(0.9, 0.9, 0.1, 0.1))[1, 2], 0.8)
   # The early return for a valid sum of at most 1 + eps leaves no
@@ -308,8 +315,14 @@ test_that("hajek_jip stays inside the Frechet bounds", {
   expect_lt(abs(hajek_jip(p)[3, 4] / (p[3] + p[4] - 1) - 1), 1e-12)
   p <- c(1, 0.6, 0.4 + 1e-9)
   expect_lt(abs(hajek_jip(p)[2, 3] / (p[2] + p[3] - 1) - 1), 1e-12)
-  expect_lt(abs(hajek_jip(p, sample_idx = 3:2)[1, 2] /
-                  (p[2] + p[3] - 1) - 1), 1e-12)
+  expect_lt(
+    abs(
+      hajek_jip(p, sample_idx = 3:2)[1, 2] /
+        (p[2] + p[3] - 1) -
+        1
+    ),
+    1e-12
+  )
 })
 
 test_that("hajek_jip validates inputs", {
@@ -527,10 +540,8 @@ test_that("full and sampled high-entropy joints agree at the pole", {
   # Closed form: the guarded coefficient of unit 1 is (n - 1) / 1e-15, so
   # its pairs exceed min(pi_1, pi_j) = b and take that upper bound
   expect_identical(he_jip(pik)[1, ], c(0.75, b, b, b))
-  expect_identical(unname(he_jip(pik, sample_idx = 1:4)[1, ]),
-                   c(0.75, b, b, b))
-  expect_identical(unname(he_jip(pik, sample_idx = 4:1)[4, ]),
-                   c(b, b, b, 0.75))
+  expect_identical(unname(he_jip(pik, sample_idx = 1:4)[1, ]), c(0.75, b, b, b))
+  expect_identical(unname(he_jip(pik, sample_idx = 4:1)[4, ]), c(b, b, b, 0.75))
 
   # Through the dispatcher, on a frame that sums to 6 exactly
   pik6 <- c(rep(0.9, 5), 0.75 + 3 * 2^-54, b, b, b)
@@ -550,6 +561,9 @@ test_that("full and sampled high-entropy joints agree at the pole", {
   sub2 <- suppressWarnings(
     joint_inclusion_prob(s, sampled_only = TRUE, eps = 0.1)
   )
-  expect_equal(unname(sub2), unname(full[s$sample, s$sample]),
-               tolerance = 1e-14)
+  expect_equal(
+    unname(sub2),
+    unname(full[s$sample, s$sample]),
+    tolerance = 1e-14
+  )
 })

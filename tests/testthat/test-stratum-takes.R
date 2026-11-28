@@ -22,9 +22,12 @@ per_stratum <- function(pik, n, aux = NULL, strata = NULL, ...) {
   if (is.null(strata)) {
     return(sample.int(length(pik), n))
   }
-  unlist(lapply(split(seq_along(pik), strata), function(units) {
-    units[sample.int(length(units), round(sum(pik[units])))]
-  }), use.names = FALSE)
+  unlist(
+    lapply(split(seq_along(pik), strata), function(units) {
+      units[sample.int(length(units), round(sum(pik[units])))]
+    }),
+    use.names = FALSE
+  )
 }
 
 reg <- function(name, sample_fn, ...) {
@@ -86,8 +89,11 @@ test_that("only the strata that miss their take are reported", {
   # first_n picks units 1 to 6: 4, 2 and 0 against takes of 2 each, so
   # the middle stratum is on its take
   strata <- rep(c(5, 8, 9), each = 4)
-  e <- catch(balanced_wor(rep(0.5, 12), strata = strata,
-                          method = "st_first_mid"))
+  e <- catch(balanced_wor(
+    rep(0.5, 12),
+    strata = strata,
+    method = "st_first_mid"
+  ))
   expect_s3_class(e, "sondage_error_invalid_sample")
   expect_identical(e$strata, c("5", "9"))
   expect_identical(e$expected, c(2L, 2L))
@@ -137,8 +143,12 @@ test_that("every replicate is checked", {
     if (calls == 3L) first_n(pik, n) else per_stratum(pik, n, strata = strata)
   })
   strata <- rep(1:2, each = 4)
-  e <- catch(balanced_wor(rep(0.5, 8), strata = strata, method = "st_third",
-                          nrep = 5))
+  e <- catch(balanced_wor(
+    rep(0.5, 8),
+    strata = strata,
+    method = "st_third",
+    nrep = 5
+  ))
   expect_s3_class(e, "sondage_error_invalid_sample")
   expect_identical(calls, 3L)
 })
@@ -163,8 +173,11 @@ test_that("a sampler that meets the takes passes, one draw and a batch", {
 })
 
 test_that("a random-size method is not held to the takes", {
-  reg("st_random", function(pik, n, aux = NULL, strata = NULL, ...) 1:2,
-      fixed_size = FALSE)
+  reg(
+    "st_random",
+    function(pik, n, aux = NULL, strata = NULL, ...) 1:2,
+    fixed_size = FALSE
+  )
   strata <- rep(1:2, each = 4)
   s <- balanced_wor(rep(0.5, 8), strata = strata, method = "st_random")
   expect_identical(s$sample, 1:2)
@@ -174,8 +187,9 @@ test_that("the vignette's stratified cube meets the takes", {
   skip_if_not_installed("sampling")
   reg("st_bs", function(pik, n, aux = NULL, strata = NULL, ...) {
     X <- if (is.null(aux)) matrix(pik, ncol = 1) else cbind(pik, aux)
-    which(sampling::balancedstratification(X, strata, pik,
-                                           comment = FALSE) == 1)
+    which(
+      sampling::balancedstratification(X, strata, pik, comment = FALSE) == 1
+    )
   })
   set.seed(5)
   for (r in 1:20) {
@@ -232,10 +246,14 @@ test_that("each invalid return carries the class and the method", {
   seen <- character(0)
   for (type in c("wor", "wr", "balanced")) {
     for (case in names(bad)) {
-      if (type == "wr" && case == "duplicate") next
+      if (type == "wr" && case == "duplicate") {
+        next
+      }
       name <- paste0("st_", type, "_", case)
       args <- list(name, type = type, sample_fn = bad[[case]])
-      if (type == "wr") args$variance_family <- "wr"
+      if (type == "wr") {
+        args$variance_family <- "wr"
+      }
       do.call(register_method, args)
       e <- catch(switch(
         type,

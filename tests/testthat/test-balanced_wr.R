@@ -16,24 +16,33 @@ scale_to <- function(p, n) p * n / sum(p)
 # and zero expected hits, size only, three auxiliaries
 regimes <- list(
   below1 = list(hits = scale_to(z, 6), aux = x3[, 1, drop = FALSE]),
-  above1 = list(hits = {
-    p <- scale_to(z, 9)
-    p[1:3] <- p[1:3] + 1.5
-    scale_to(p, 12)
-  }, aux = x3[, 1:2]),
-  whole_zero = list(hits = {
-    p <- scale_to(z, 6)
-    p[1:2] <- 0
-    p[3:4] <- c(2, 1)
-    p[5:N] <- p[5:N] * 3 / sum(p[5:N])
-    p
-  }, aux = x3[, 1, drop = FALSE]),
+  above1 = list(
+    hits = {
+      p <- scale_to(z, 9)
+      p[1:3] <- p[1:3] + 1.5
+      scale_to(p, 12)
+    },
+    aux = x3[, 1:2]
+  ),
+  whole_zero = list(
+    hits = {
+      p <- scale_to(z, 6)
+      p[1:2] <- 0
+      p[3:4] <- c(2, 1)
+      p[5:N] <- p[5:N] * 3 / sum(p[5:N])
+      p
+    },
+    aux = x3[, 1, drop = FALSE]
+  ),
   size_only = list(hits = scale_to(z, 8), aux = NULL),
-  three_aux = list(hits = {
-    p <- scale_to(z, 10)
-    p[1] <- p[1] + 1.2
-    scale_to(p, 10)
-  }, aux = x3)
+  three_aux = list(
+    hits = {
+      p <- scale_to(z, 10)
+      p[1] <- p[1] + 1.2
+      scale_to(p, 10)
+    },
+    aux = x3
+  )
 )
 
 # Flight alone, through the internal entry point: whole parts plus the
@@ -99,8 +108,10 @@ test_that("the flight keeps the balancing equations exactly", {
       w <- flight(g$hits, g$aux)
       est <- colSums(w[pos] * X[pos, , drop = FALSE] / g$hits[pos])
       tot <- colSums(X[pos, , drop = FALSE])
-      expect_lt(max(abs(est - tot) / colSums(abs(X[pos, , drop = FALSE]))),
-                1e-12)
+      expect_lt(
+        max(abs(est - tot) / colSums(abs(X[pos, , drop = FALSE]))),
+        1e-12
+      )
     }
   }
 })
@@ -173,7 +184,9 @@ test_that("stratum columns keep each stratum's hits in the flight", {
   # total exactly; the landing can miss one by a hit, and never by more.
   set.seed(8)
   strata <- rep(1:3, each = 20)
-  hits <- unlist(lapply(split(rgamma(60, 2), strata), function(z) z / sum(z) * 4))
+  hits <- unlist(lapply(split(rgamma(60, 2), strata), function(z) {
+    z / sum(z) * 4
+  }))
   aux <- cbind(hits * (strata == 1), hits * (strata == 2), rnorm(60, 10, 2))
   for (r in 1:50) {
     w <- flight(hits, aux)
@@ -189,8 +202,11 @@ test_that("stratum columns keep each stratum's hits in the flight", {
 test_that("the object has the documented class and fields", {
   g <- regimes$above1
   s <- balanced_wr(g$hits, aux = g$aux)
-  expect_s3_class(s, c("balanced", "unequal_prob", "wr", "sondage_sample"),
-                  exact = TRUE)
+  expect_s3_class(
+    s,
+    c("balanced", "unequal_prob", "wr", "sondage_sample"),
+    exact = TRUE
+  )
   expect_identical(s$method, "cube")
   expect_true(s$fixed_size)
   expect_equal(s$prob, g$hits / sum(g$hits), tolerance = 0)
@@ -234,8 +250,10 @@ test_that("the specification declares the design", {
   expect_false(spec$supports_spread)
   expect_false(spec$supports_prn)
   # The without-replacement cube is unchanged
-  expect_identical(method_spec("cube", dispatcher = "balanced_wor")$type,
-                   "balanced_wor")
+  expect_identical(
+    method_spec("cube", dispatcher = "balanced_wor")$type,
+    "balanced_wor"
+  )
 })
 
 ## Joint quantities are not available
@@ -243,8 +261,10 @@ test_that("the specification declares the design", {
 test_that("joint expected hits and the covariance refuse", {
   s <- balanced_wr(regimes$below1$hits, aux = regimes$below1$aux)
   expect_s3_class(catch(joint_expected_hits(s)), "sondage_error_no_joint")
-  expect_s3_class(catch(joint_expected_hits(s, sampled_only = TRUE)),
-                  "sondage_error_no_joint")
+  expect_s3_class(
+    catch(joint_expected_hits(s, sampled_only = TRUE)),
+    "sondage_error_no_joint"
+  )
   expect_s3_class(catch(sampling_cov(s)), "sondage_error_no_joint")
   expect_s3_class(
     catch(joint_expected_hits(regimes$below1$hits, method = "cube")),
@@ -265,10 +285,15 @@ test_that("invalid inputs are refused", {
   expect_s3_class(e, "sondage_error_invalid_hits")
   expect_match(conditionMessage(e), "fractional part within eps")
   # Above 1, only the fractional part shows it
-  expect_s3_class(catch(balanced_wr(c(2 + 1e-12, 0.5, 0.5 - 1e-12))),
-                  "sondage_error_invalid_hits")
-  expect_error(balanced_wr(h, aux = matrix(1, 3, 1)),
-               "does not match length(hits)", fixed = TRUE)
+  expect_s3_class(
+    catch(balanced_wr(c(2 + 1e-12, 0.5, 0.5 - 1e-12))),
+    "sondage_error_invalid_hits"
+  )
+  expect_error(
+    balanced_wr(h, aux = matrix(1, 3, 1)),
+    "does not match length(hits)",
+    fixed = TRUE
+  )
   expect_error(balanced_wr(h, aux = cbind(c(NA, rep(1, N - 1)))))
   for (arg in c("spread", "bounds", "foo")) {
     args <- list(h, 1)
@@ -279,13 +304,19 @@ test_that("invalid inputs are refused", {
   expect_error(balanced_wr(h, method = "lpm2"))
   expect_error(balanced_wr(h, n = 6), "sum\\(hits\\)")
   on.exit(unregister_method("bwr_toy"), add = TRUE)
-  register_method("bwr_toy", "balanced",
-                  sample_fn = function(pik, n, aux = NULL, ...) seq_len(n))
-  expect_error(balanced_wr(h, method = "bwr_toy"),
-               "cannot be used with balanced_wr")
-  expect_error(register_method("cube", "wr",
-                               sample_fn = function(hits, n, ...) 1),
-               "built-in")
+  register_method(
+    "bwr_toy",
+    "balanced",
+    sample_fn = function(pik, n, aux = NULL, ...) seq_len(n)
+  )
+  expect_error(
+    balanced_wr(h, method = "bwr_toy"),
+    "cannot be used with balanced_wr"
+  )
+  expect_error(
+    register_method("cube", "wr", sample_fn = function(hits, n, ...) 1),
+    "built-in"
+  )
 })
 
 ## Strata
@@ -299,10 +330,12 @@ strat_regimes <- local({
   st <- rep(1:4, sizes)
   N_s <- length(st)
   per <- c(4, 3, 1, 5)
-  base <- function(z) unlist(lapply(1:4, function(h) {
-    zh <- z[st == h]
-    zh / sum(zh) * per[h]
-  }))
+  base <- function(z) {
+    unlist(lapply(1:4, function(h) {
+      zh <- z[st == h]
+      zh / sum(zh) * per[h]
+    }))
+  }
   z <- rgamma(N_s, 1.5)
   # Stratum 1 gets five hits, one unit 2.3 of them
   above <- base(z)
@@ -314,13 +347,16 @@ strat_regimes <- local({
     below1 = list(hits = base(z), aux = x[, 1, drop = FALSE]),
     above1 = list(hits = above, aux = x),
     size_only = list(hits = base(z), aux = NULL),
-    whole_zero = list(hits = {
-      h <- base(z)
-      i1 <- which(st == 1)
-      h[i1[1:2]] <- c(0, 2)
-      h[i1[-(1:2)]] <- h[i1[-(1:2)]] * (per[1] - 2) / sum(h[i1[-(1:2)]])
-      h
-    }, aux = x)
+    whole_zero = list(
+      hits = {
+        h <- base(z)
+        i1 <- which(st == 1)
+        h[i1[1:2]] <- c(0, 2)
+        h[i1[-(1:2)]] <- h[i1[-(1:2)]] * (per[1] - 2) / sum(h[i1[-(1:2)]])
+        h
+      },
+      aux = x
+    )
   )
 })
 
@@ -432,10 +468,14 @@ test_that("invalid strata are refused", {
   h <- strat_regimes$below1$hits
   expect_error(balanced_wr(h, strata = st[-1]), "length(strata)", fixed = TRUE)
   expect_error(balanced_wr(h, strata = replace(st, 1, NA)), "missing")
-  expect_error(balanced_wr(h, strata = replace(st, 1, 1.5)), "positive integers")
+  expect_error(
+    balanced_wr(h, strata = replace(st, 1, 1.5)),
+    "positive integers"
+  )
   expect_error(balanced_wr(h, strata = replace(st, 1, 0)), "positive integers")
   # Character labels are accepted since 0.17.0
-  expect_error(balanced_wr(h, strata = as.list(st)),
-               "a character vector or a factor")
+  expect_error(
+    balanced_wr(h, strata = as.list(st)),
+    "a character vector or a factor"
+  )
 })
-

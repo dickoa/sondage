@@ -45,8 +45,15 @@ expect_valid_joint <- function(J, p, label, realized = FALSE) {
 }
 
 test_that("every WOR joint is finite and inside its bounds near certainty", {
-  methods <- c("brewer", "cps", "sampford", "systematic", "sps", "pareto",
-               "poisson")
+  methods <- c(
+    "brewer",
+    "cps",
+    "sampford",
+    "systematic",
+    "sps",
+    "pareto",
+    "poisson"
+  )
   checked <- character(0)
   exact <- character(0)
   for (m in methods) {
@@ -56,14 +63,23 @@ test_that("every WOR joint is finite and inside its bounds near certainty", {
       key <- paste(m, f)
       # Brewer's joint is exact with two draws among the units below 1,
       # and by enumeration on a small frame with more
-      real <- m %in% c("cps", "sampford", "systematic") ||
+      real <- m %in%
+        c("cps", "sampford", "systematic") ||
         (m == "brewer" && sondage:::.brewer_exact_route(p) != "none")
-      if (real) exact <- c(exact, key)
-      expect_valid_joint(suppressWarnings(joint_inclusion_prob(p, method = m)),
-                         p, paste(key, "full"), real)
+      if (real) {
+        exact <- c(exact, key)
+      }
+      expect_valid_joint(
+        suppressWarnings(joint_inclusion_prob(p, method = m)),
+        p,
+        paste(key, "full"),
+        real
+      )
       expect_valid_joint(
         suppressWarnings(joint_inclusion_prob(p, method = m, sample = r)),
-        p[r], paste(key, "sample"), real
+        p[r],
+        paste(key, "sample"),
+        real
       )
       set.seed(1)
       # CPS reports the gap the sum residue leaves on frames such as
@@ -74,18 +90,26 @@ test_that("every WOR joint is finite and inside its bounds near certainty", {
           invokeRestart("muffleWarning")
         }
       )
-      expect_valid_joint(suppressWarnings(joint_inclusion_prob(s)), p,
-                         paste(key, "design"), real)
+      expect_valid_joint(
+        suppressWarnings(joint_inclusion_prob(s)),
+        p,
+        paste(key, "design"),
+        real
+      )
       sel <- s$sample
       expect_valid_joint(
         suppressWarnings(joint_inclusion_prob(s, sampled_only = TRUE)),
-        p[sel], paste(key, "sampled_only"), real
+        p[sel],
+        paste(key, "sampled_only"),
+        real
       )
       checked <- c(checked, key)
     }
   }
-  expect_setequal(checked, as.vector(outer(methods, names(near_certain_frames),
-                                           paste)))
+  expect_setequal(
+    checked,
+    as.vector(outer(methods, names(near_certain_frames), paste))
+  )
   # Every frame here is small enough for Brewer's exact joint
   expect_true(all(paste("brewer", names(near_certain_frames)) %in% exact))
 })
@@ -103,9 +127,11 @@ brewer_two_oracle <- function(pik) {
   first <- first / sum(first)
   N <- length(p)
   J <- matrix(0, N, N)
-  for (k in seq_len(N)) for (l in seq_len(N)) {
-    if (k != l) {
-      J[k, l] <- first[k] * p[l] / (1 - p[k]) + first[l] * p[k] / (1 - p[l])
+  for (k in seq_len(N)) {
+    for (l in seq_len(N)) {
+      if (k != l) {
+        J[k, l] <- first[k] * p[l] / (1 - p[k]) + first[l] * p[k] / (1 - p[l])
+      }
     }
   }
   # Two units are drawn, so a unit's probability is the sum of its pairs
@@ -137,8 +163,11 @@ test_that("Brewer's two-draw joint matches the enumeration of both orders", {
 })
 
 test_that("the review frames give no NaN and no negative entry", {
-  for (p in list(rep(1 - 2e-12, 2), c(1, 1 - 2e-12, 1 - 2e-12),
-                 c(1 - 1e-12, 1 - 1e-11, 2e-12))) {
+  for (p in list(
+    rep(1 - 2e-12, 2),
+    c(1, 1 - 2e-12, 1 - 2e-12),
+    c(1 - 1e-12, 1 - 1e-11, 2e-12)
+  )) {
     for (m in c("brewer", "sampford")) {
       J <- joint_inclusion_prob(p, method = m)
       expect_false(anyNA(J), label = m)

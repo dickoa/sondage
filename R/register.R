@@ -350,7 +350,8 @@ register_method <- function(
   )
   if (!is.null(variance_family)) {
     if (
-      variance_family %in% c("srs", "pps_brewer", "systematic", "balanced") &&
+      variance_family %in%
+        c("srs", "pps_brewer", "systematic", "balanced") &&
         !fixed_size
     ) {
       .abort(
@@ -533,19 +534,32 @@ register_method <- function(
   # of their own
   marginals <- if (type == "wr") "expected hits" else "inclusion probabilities"
   sample_args <- if (type == "balanced_wor") {
-    c("n", "aux",
+    c(
+      "n",
+      "aux",
       if (supports_strata) "strata",
       if (supports_spread) "spread",
-      if (supports_prn) "prn")
+      if (supports_prn) "prn"
+    )
   } else {
     c("n", "prn")
   }
-  .check_fn_formals(sample_fn, "sample_fn", sample_args,
-                    c("n", "prn", "aux", "strata", "spread"), marginals)
+  .check_fn_formals(
+    sample_fn,
+    "sample_fn",
+    sample_args,
+    c("n", "prn", "aux", "strata", "spread"),
+    marginals
+  )
   joint_slot <- NULL
   if (!is.null(joint_fn)) {
-    joint_slot <- .check_fn_formals(joint_fn, "joint_fn", "sample_idx",
-                                    c("sample_idx", "eps", "nsim"), marginals)
+    joint_slot <- .check_fn_formals(
+      joint_fn,
+      "joint_fn",
+      "sample_idx",
+      c("sample_idx", "eps", "nsim"),
+      marginals
+    )
   }
 
   .method_registry[[name]] <- list(
@@ -912,8 +926,7 @@ unregister_method <- function(name) {
     ),
     if (nrep > 1L) sprintf(" in %d of %d replicates", reps, nrep),
     class = "sondage_warning_certainty_missed",
-    data = list(method = method, units = units, replicates = reps,
-                nrep = nrep),
+    data = list(method = method, units = units, replicates = reps, nrep = nrep),
     call. = FALSE
   )
 }
@@ -940,7 +953,10 @@ unregister_method <- function(name) {
   reg <- .method_registry[[method]]
   .check_registered_type(reg, "wor")
   nrep <- .check_nrep_prn(
-    nrep, prn, method, supports_prn = reg$supports_prn
+    nrep,
+    prn,
+    method,
+    supports_prn = reg$supports_prn
   )
 
   .check_pik(pik, fixed_size = reg$fixed_size)
@@ -971,8 +987,15 @@ unregister_method <- function(name) {
 
   if (nrep == 1L) {
     idx <- draw()
-    out <- .new_wor_sample(idx, pik, n, N, method, reg$fixed_size,
-                           "unequal_prob")
+    out <- .new_wor_sample(
+      idx,
+      pik,
+      n,
+      N,
+      method,
+      reg$fixed_size,
+      "unequal_prob"
+    )
   } else if (reg$fixed_size) {
     n_int <- as.integer(round(sum(pik)))
     mat <- matrix(0L, n_int, nrep)
@@ -993,7 +1016,10 @@ unregister_method <- function(name) {
   reg <- .method_registry[[method]]
   .check_registered_type(reg, "wr")
   nrep <- .check_nrep_prn(
-    nrep, prn, method, supports_prn = reg$supports_prn
+    nrep,
+    prn,
+    method,
+    supports_prn = reg$supports_prn
   )
 
   n <- .check_hits(hits)
@@ -1065,7 +1091,10 @@ unregister_method <- function(name) {
   reg <- .method_registry[[method]]
   .check_registered_type(reg, "balanced_wor")
   nrep <- .check_nrep_prn(
-    nrep, prn, method, supports_prn = reg$supports_prn
+    nrep,
+    prn,
+    method,
+    supports_prn = reg$supports_prn
   )
 
   .check_pik(pik, fixed_size = reg$fixed_size)
@@ -1208,8 +1237,11 @@ unregister_method <- function(name) {
   dots = list(),
   design_type = NULL
 ) {
-  builtin <- any(vapply(.dispatcher_specs,
-                        function(spec) method %in% names(spec), logical(1)))
+  builtin <- any(vapply(
+    .dispatcher_specs,
+    function(spec) method %in% names(spec),
+    logical(1)
+  ))
   if (builtin) {
     .stop_no_joint(method, quantity)
   }
@@ -1222,7 +1254,8 @@ unregister_method <- function(name) {
           "a method that was unregistered must be registered again to ",
           "compute %s()"
         ),
-        method, quantity
+        method,
+        quantity
       ),
       class = "sondage_error_unknown_method",
       data = list(method = method),
@@ -1246,7 +1279,8 @@ unregister_method <- function(name) {
           "match this design; register it again as the type the design ",
           "was drawn with"
         ),
-        method, reg$type
+        method,
+        reg$type
       ),
       class = "sondage_error_unknown_method",
       data = list(method = method),
@@ -1321,12 +1355,14 @@ unregister_method <- function(name) {
       call. = FALSE
     )
   }
-  if (!isTRUE(all.equal(
-    joint,
-    t(joint),
-    tolerance = sqrt(.Machine$double.eps),
-    check.attributes = FALSE
-  ))) {
+  if (
+    !isTRUE(all.equal(
+      joint,
+      t(joint),
+      tolerance = sqrt(.Machine$double.eps),
+      check.attributes = FALSE
+    ))
+  ) {
     .abort(prefix, " a non-symmetric ", labels$matrix, call. = FALSE)
   }
   # The usual mistake of a hand-written joint_fn: a diagonal of products
@@ -1375,8 +1411,13 @@ unregister_method <- function(name) {
 #' @return The name of the argument that receives the marginals, or
 #'   `NULL` when they go to '...', invisibly.
 #' @noRd
-.check_fn_formals <- function(fn, what, needed, named = needed,
-                              marginals = "marginals") {
+.check_fn_formals <- function(
+  fn,
+  what,
+  needed,
+  named = needed,
+  marginals = "marginals"
+) {
   f <- names(formals(fn))
   free <- setdiff(f, c(named, "..."))
   slot <- if (length(free)) free[[1L]] else NULL
@@ -1387,8 +1428,13 @@ unregister_method <- function(name) {
           "'%s' has no argument for the %s, which are passed first and ",
           "without a name; add one before %s, or '...'"
         ),
-        what, marginals,
-        if (length(f)) paste(sprintf("'%s'", f), collapse = ", ") else "its body"
+        what,
+        marginals,
+        if (length(f)) {
+          paste(sprintf("'%s'", f), collapse = ", ")
+        } else {
+          "its body"
+        }
       ),
       call. = FALSE
     )

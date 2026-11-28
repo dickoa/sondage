@@ -572,7 +572,9 @@ unequal_prob_wr <- function(
           "through its complement, where this unit has odds of about ",
           "1 / pik, beyond the largest double (about 1.8e308)."
         ),
-        context, d$degenerate_pik, d$degenerate_unit
+        context,
+        d$degenerate_pik,
+        d$degenerate_unit
       ),
       class = "sondage_error_invalid_pik",
       data = list(unit = d$degenerate_unit, pik = d$degenerate_pik),
@@ -590,8 +592,14 @@ unequal_prob_wr <- function(
         "tolerance is unit %d, whose %s = %.2e is off by %.2e against a ",
         "%s tolerance of %.0e."
       ),
-      context, d$iterations, d$max_error, d$max_unit, d$worst_unit,
-      if (high) "1 - pik" else "pik", value, d$worst_error,
+      context,
+      d$iterations,
+      d$max_error,
+      d$max_unit,
+      d$worst_unit,
+      if (high) "1 - pik" else "pik",
+      value,
+      d$worst_error,
       if (d$worst_relative) "relative" else "absolute",
       # The relative tolerance is tolerance / 1e-3 (CPS_SMALL in C). The
       # absolute one divided by the target is 0 for a subnormal target.
@@ -605,7 +613,8 @@ unequal_prob_wr <- function(
           "to rounding can leave such a target out of reach. Clip pik ",
           "away from the boundary before calling to avoid it."
         ),
-        d$near_boundary, d$first_boundary
+        d$near_boundary,
+        d$first_boundary
       )
     },
     class = "sondage_warning_cps_calibration",

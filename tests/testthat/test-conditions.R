@@ -84,8 +84,11 @@ test_that("an unknown method names the method", {
 
 test_that("a method without joint probabilities names method and quantity", {
   set.seed(1)
-  s <- balanced_wor(rep(0.25, 16), spread = as.matrix(expand.grid(1:4, 1:4)),
-                    method = "lpm2")
+  s <- balanced_wor(
+    rep(0.25, 16),
+    spread = as.matrix(expand.grid(1:4, 1:4)),
+    method = "lpm2"
+  )
   e <- catch(joint_inclusion_prob(s))
   expect_s3_class(e, "sondage_error_no_joint")
   expect_identical(e$method, "lpm2")
@@ -105,17 +108,27 @@ test_that("dense matrices above the size guard report size and bytes", {
 })
 
 test_that("invalid pik and hits have their own classes", {
-  expect_error(unequal_prob_wor(c(0.5, 1.2)),
-               class = "sondage_error_invalid_pik")
-  expect_error(unequal_prob_wor(c(0.5, 0.6), method = "cps"),
-               class = "sondage_error_invalid_pik")
-  expect_error(unequal_prob_wor(c(0.5, NA)),
-               class = "sondage_error_invalid_pik")
-  expect_error(balanced_wor(c(1e-12, 0.5, 0.5 - 1e-12)),
-               class = "sondage_error_invalid_pik")
+  expect_error(
+    unequal_prob_wor(c(0.5, 1.2)),
+    class = "sondage_error_invalid_pik"
+  )
+  expect_error(
+    unequal_prob_wor(c(0.5, 0.6), method = "cps"),
+    class = "sondage_error_invalid_pik"
+  )
+  expect_error(
+    unequal_prob_wor(c(0.5, NA)),
+    class = "sondage_error_invalid_pik"
+  )
+  expect_error(
+    balanced_wor(c(1e-12, 0.5, 0.5 - 1e-12)),
+    class = "sondage_error_invalid_pik"
+  )
   expect_error(unequal_prob_wr(c(-1, 2)), class = "sondage_error_invalid_hits")
-  expect_error(unequal_prob_wr(c(0.5, 0.6)),
-               class = "sondage_error_invalid_hits")
+  expect_error(
+    unequal_prob_wr(c(0.5, 0.6)),
+    class = "sondage_error_invalid_hits"
+  )
   # prn shares the vector validator without the pik class
   e <- catch(unequal_prob_wor(c(0.5, 0.5), method = "poisson", prn = "a"))
   expect_false(inherits(e, "sondage_error_invalid_pik"))
@@ -147,8 +160,16 @@ test_that("non-whole stratum sums name the strata", {
 
 test_that("a large high-entropy marginal defect reports the defect", {
   # Skewed pik with n = 2 gives a defect of about 6.9% of n
-  pik <- c(0.190194, 0.702073, 0.168549, 0.026420, 0.441842, 0.304860,
-           0.109806, 0.056256)
+  pik <- c(
+    0.190194,
+    0.702073,
+    0.168549,
+    0.026420,
+    0.441842,
+    0.304860,
+    0.109806,
+    0.056256
+  )
   # sps, not brewer: Brewer's method with two draws has exact joint
   # probabilities; sps keeps the approximation
   s <- unequal_prob_wor(pik, method = "sps")
@@ -159,14 +180,20 @@ test_that("a large high-entropy marginal defect reports the defect", {
 
 test_that("zero joint quantities in a weighted covariance are classed", {
   set.seed(2)
-  s <- unequal_prob_wor(inclusion_prob(c(1, 2, 3, 4, 5, 6), n = 2),
-                        method = "systematic")
-  expect_warning(sampling_cov(s, weighted = TRUE),
-                 class = "sondage_warning_zero_joint")
+  s <- unequal_prob_wor(
+    inclusion_prob(c(1, 2, 3, 4, 5, 6), n = 2),
+    method = "systematic"
+  )
+  expect_warning(
+    sampling_cov(s, weighted = TRUE),
+    class = "sondage_warning_zero_joint"
+  )
   # Units 1 and 2 share the first interval, so they are never hit together
   w <- unequal_prob_wr(rep(0.5, 4), method = "systematic_mr")
-  expect_warning(sampling_cov(w, weighted = TRUE),
-                 class = "sondage_warning_zero_joint")
+  expect_warning(
+    sampling_cov(w, weighted = TRUE),
+    class = "sondage_warning_zero_joint"
+  )
 })
 
 test_that("a singular spread names its columns", {
@@ -190,10 +217,12 @@ test_that("every condition class in the package is named in a test", {
   expect_gte(length(classes), 10L)
   tests <- list.files(test_path(), pattern = "^test-.*[.]R$", full.names = TRUE)
   test_text <- paste(unlist(lapply(tests, readLines)), collapse = "\n")
-  untested <- classes[!vapply(
-    classes,
-    function(cl) grepl(sprintf('"%s"', cl), test_text, fixed = TRUE),
-    logical(1)
-  )]
+  untested <- classes[
+    !vapply(
+      classes,
+      function(cl) grepl(sprintf('"%s"', cl), test_text, fixed = TRUE),
+      logical(1)
+    )
+  ]
   expect_identical(untested, character(0))
 })

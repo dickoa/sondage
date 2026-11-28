@@ -22,9 +22,14 @@ cps_law_joint <- function(p) {
   lw <- colSums(matrix(log(d$w)[S], nrow = m))
   pr <- exp(lw - max(lw))
   pr <- pr / sum(pr)
-  I <- vapply(seq_len(ncol(S)), function(j) 1 * (seq_len(N) %in% S[, j]),
-              numeric(N))
-  if (d$use_complement == 1L) I <- 1 - I
+  I <- vapply(
+    seq_len(ncol(S)),
+    function(j) 1 * (seq_len(N) %in% S[, j]),
+    numeric(N)
+  )
+  if (d$use_complement == 1L) {
+    I <- 1 - I
+  }
   tcrossprod(sweep(I, 2, sqrt(pr), "*"))
 }
 
@@ -41,8 +46,11 @@ small_pair_frames <- function() {
 test_that("the oracle is right where the old route was", {
   # Units of 0.5 and 0.7: no small unit, so the route did not change
   p <- c(0.5, 0.5, rep(4 / 6, 6))
-  expect_equal(joint_inclusion_prob(p, method = "cps"), cps_law_joint(p),
-               tolerance = 1e-10)
+  expect_equal(
+    joint_inclusion_prob(p, method = "cps"),
+    cps_law_joint(p),
+    tolerance = 1e-10
+  )
 })
 
 test_that("pairs of two small units match the law, full and sampled-only", {
@@ -52,9 +60,11 @@ test_that("pairs of two small units match the law, full and sampled-only", {
     O <- cps_law_joint(p)
     J <- suppressWarnings(joint_inclusion_prob(p, method = "cps"))
     small <- which(p < 1e-3)
-    for (i in small) for (j in small) {
-      if (i < j) {
-        expect_lt(abs(J[i, j] / O[i, j] - 1), 1e-8, label = paste(nm, i, j))
+    for (i in small) {
+      for (j in small) {
+        if (i < j) {
+          expect_lt(abs(J[i, j] / O[i, j] - 1), 1e-8, label = paste(nm, i, j))
+        }
       }
     }
     # The sampled-only route, in another order, gives the same pairs
@@ -73,8 +83,10 @@ test_that("pairs of two small units match the law, full and sampled-only", {
 test_that("a pair near the underflow limit keeps its representable digits", {
   # 5.3e-321 is subnormal, with about 3 digits; computing the ratio
   # before the two tiny factors keeps them
-  for (p in list(c(1e-160, 1e-160, rep((5 - 2e-160) / 6, 6)),
-                 c(1e-160, 2e-160, rep((5 - 3e-160) / 6, 6)))) {
+  for (p in list(
+    c(1e-160, 1e-160, rep((5 - 2e-160) / 6, 6)),
+    c(1e-160, 2e-160, rep((5 - 3e-160) / 6, 6))
+  )) {
     O <- cps_law_joint(p)
     J <- suppressWarnings(joint_inclusion_prob(p, method = "cps"))
     expect_gt(J[1, 2], 0)
@@ -92,8 +104,7 @@ test_that("many small units are handled in one sweep", {
   p <- c(small, rest)
   idx <- c(1:6, 1001:1004)
   J <- suppressWarnings(joint_inclusion_prob(p, method = "cps"))
-  Js <- suppressWarnings(joint_inclusion_prob(p, method = "cps",
-                                              sample = idx))
+  Js <- suppressWarnings(joint_inclusion_prob(p, method = "cps", sample = idx))
   expect_equal(unname(Js), unname(J[idx, idx]), tolerance = 1e-14)
   expect_true(all(J[1:6, 1:6][row(diag(6)) != col(diag(6))] > 0))
   # Bounds of the diagonal, the realized marginals, which are p to a
@@ -129,10 +140,12 @@ test_that("pairs of two small units match the law in a direct design", {
     J <- joint_inclusion_prob(p, method = "cps")
     small <- which(p < 1e-3)
     expect_gte(length(small), 2L)
-    for (i in small) for (j in small) {
-      if (i < j) {
-        expect_gt(J[i, j], 0, label = paste(nm, i, j))
-        expect_lt(abs(J[i, j] / O[i, j] - 1), 1e-12, label = paste(nm, i, j))
+    for (i in small) {
+      for (j in small) {
+        if (i < j) {
+          expect_gt(J[i, j], 0, label = paste(nm, i, j))
+          expect_lt(abs(J[i, j] / O[i, j] - 1), 1e-12, label = paste(nm, i, j))
+        }
       }
     }
     r <- c(small[2], length(p), small[1])

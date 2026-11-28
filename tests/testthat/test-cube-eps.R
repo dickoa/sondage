@@ -23,15 +23,22 @@ test_that("an eps above the bound is refused before any random number", {
     cube_batch = function(eps) balanced_wor(p, x, eps = eps, nrep = 3),
     cube_strata = function(eps) balanced_wor(pst, x, strata = st, eps = eps),
     cube_bounds = function(eps) {
-      balanced_wor(p, x, eps = eps,
-                   bounds = list(B = cbind(as.numeric(st == 1)),
-                                 lower = 4, upper = 6))
+      balanced_wor(
+        p,
+        x,
+        eps = eps,
+        bounds = list(B = cbind(as.numeric(st == 1)), lower = 4, upper = 6)
+      )
     },
-    lpm2 = function(eps) balanced_wor(p, spread = x, method = "lpm2", eps = eps),
+    lpm2 = function(eps) {
+      balanced_wor(p, spread = x, method = "lpm2", eps = eps)
+    },
     lpm2_batch = function(eps) {
       balanced_wor(p, spread = x, method = "lpm2", eps = eps, nrep = 3)
     },
-    scps = function(eps) balanced_wor(p, spread = x, method = "scps", eps = eps),
+    scps = function(eps) {
+      balanced_wor(p, spread = x, method = "scps", eps = eps)
+    },
     wr = function(eps) balanced_wr(h, x, eps = eps),
     wr_batch = function(eps) balanced_wr(h, x, eps = eps, nrep = 3),
     wr_strata = function(eps) balanced_wr(h, x, strata = st, eps = eps)
@@ -71,8 +78,13 @@ test_that("the default eps leaves the review frame unbiased (rung 3)", {
     expect_lt(max(abs(z)), 4, label = paste("cube WOR, eps", eps))
 
     set.seed(9841)
-    S <- balanced_wor(review_hits, spread = cbind(review_aux),
-                      method = "lpm2", eps = eps, nrep = nrep)$sample
+    S <- balanced_wor(
+      review_hits,
+      spread = cbind(review_aux),
+      method = "lpm2",
+      eps = eps,
+      nrep = nrep
+    )$sample
     I <- matrix(tabulate(S + 4L * (col(S) - 1L), nbins = 4L * nrep), 4)
     z <- (rowMeans(I) - review_hits) / (apply(I, 1, sd) / sqrt(nrep))
     expect_lt(max(abs(z)), 4, label = paste("lpm2, eps", eps))
@@ -90,10 +102,13 @@ check_takes <- function(drawn, chance, strata, wr = FALSE) {
     suppressWarnings(sondage:::.check_stratum_sizes(chance, strata))
   }
   sondage:::.check_cube_takes(
-    drawn, chance,
+    drawn,
+    chance,
     if (!is.null(strata)) sondage:::.check_strata(strata, length(chance)),
     if (!is.null(strata)) sondage:::.strata_labels(strata),
-    whole, 1e-10, wr = wr
+    whole,
+    1e-10,
+    wr = wr
   )
 }
 
@@ -104,8 +119,10 @@ test_that("a whole stratum's take is checked when other strata are not whole", {
   st <- c(1, 1, 1, 1, 2, 3)
   expect_silent(check_takes(c(1L, 2L, 5L), pik, st))
   expect_silent(check_takes(c(1L, 2L), pik, st))
-  err <- expect_error(check_takes(c(1L, 2L, 3L), pik, st),
-                      class = "sondage_error_invalid_sample")
+  err <- expect_error(
+    check_takes(c(1L, 2L, 3L), pik, st),
+    class = "sondage_error_invalid_sample"
+  )
   expect_identical(err$strata, "1")
   expect_identical(err$expected, 2L)
   expect_identical(err$expected_max, 2L)
@@ -134,13 +151,17 @@ test_that("a fractional stratum takes its floor or its ceiling", {
   st <- c(1, 1, 1, 2, 2, 3, 3, 3, 3)
   expect_silent(check_takes(c(1L, 4L, 6L, 7L), pik, st))
   expect_silent(check_takes(c(1L, 2L, 4L, 5L, 6L, 7L), pik, st))
-  err <- expect_error(check_takes(c(1L, 2L, 3L, 4L, 6L, 7L), pik, st),
-                      class = "sondage_error_invalid_sample")
+  err <- expect_error(
+    check_takes(c(1L, 2L, 3L, 4L, 6L, 7L), pik, st),
+    class = "sondage_error_invalid_sample"
+  )
   expect_match(conditionMessage(err), "stratum 1: 3, expected 1 or 2")
   expect_identical(err$expected, 1L)
   expect_identical(err$expected_max, 2L)
-  err <- expect_error(check_takes(c(4L, 6L, 7L), pik, st),
-                      class = "sondage_error_invalid_sample")
+  err <- expect_error(
+    check_takes(c(4L, 6L, 7L), pik, st),
+    class = "sondage_error_invalid_sample"
+  )
   expect_identical(err$strata, "1")
   expect_identical(err$realized, 0L)
 
@@ -156,34 +177,46 @@ test_that("stratum labels are reported as the caller wrote them", {
   st <- c(7, 3, 7, 3, 7, 5, 7, 5)
   expect_silent(check_takes(c(1L, 2L, 4L, 5L), pik, st))
   # Total right, takes wrong in strata 3 and 7
-  err <- expect_error(check_takes(c(1L, 2L, 3L, 5L), pik, st),
-                      class = "sondage_error_invalid_sample")
+  err <- expect_error(
+    check_takes(c(1L, 2L, 3L, 5L), pik, st),
+    class = "sondage_error_invalid_sample"
+  )
   expect_identical(err$strata, c("3", "7"))
   expect_identical(err$expected, c(2L, 2L))
   expect_identical(err$realized, c(1L, 3L))
   # A unit at pik = 0 in the stratum that holds only such units
-  err <- expect_error(check_takes(c(1L, 2L, 5L, 6L), pik, st),
-                      class = "sondage_error_invalid_sample")
+  err <- expect_error(
+    check_takes(c(1L, 2L, 5L, 6L), pik, st),
+    class = "sondage_error_invalid_sample"
+  )
   expect_identical(err$strata, c("3", "5"))
 })
 
 test_that("an unstratified total is checked on every form of draw", {
   pik <- rep(0.5, 6)
   expect_silent(check_takes(c(1L, 4L, 5L), pik, NULL))
-  expect_error(check_takes(c(1L, 4L), pik, NULL),
-               class = "sondage_error_invalid_sample")
-  expect_error(check_takes(list(c(1L, 4L, 5L), 1:4), pik, NULL),
-               class = "sondage_error_invalid_sample")
+  expect_error(
+    check_takes(c(1L, 4L), pik, NULL),
+    class = "sondage_error_invalid_sample"
+  )
+  expect_error(
+    check_takes(list(c(1L, 4L, 5L), 1:4), pik, NULL),
+    class = "sondage_error_invalid_sample"
+  )
   # A matrix batch reports a short replicate through bad_size, which is
   # read before any column
   m <- matrix(c(1L, 4L, 5L, 2L, 3L, 6L), 3)
   expect_silent(check_takes(m, pik, NULL))
   attr(m, "bad_size") <- c(2L, 2L)
-  err <- expect_error(check_takes(m, pik, NULL),
-                      class = "sondage_error_invalid_sample")
+  err <- expect_error(
+    check_takes(m, pik, NULL),
+    class = "sondage_error_invalid_sample"
+  )
   expect_identical(err$replicate, 2L)
-  expect_error(check_takes(c(1L, 1L, 0L, 0L, 0L, 0L), pik, NULL, wr = TRUE),
-               class = "sondage_error_invalid_sample")
+  expect_error(
+    check_takes(c(1L, 1L, 0L, 0L, 0L, 0L), pik, NULL, wr = TRUE),
+    class = "sondage_error_invalid_sample"
+  )
 })
 
 test_that("a sparse batch is checked without an N x nrep table", {
@@ -223,7 +256,7 @@ test_that("stratum takes are checked in every block of replicates", {
   pik <- rep(0.5, 8)
   st <- rep(1:4, each = 2)
   good <- c(1L, 3L, 5L, 7L)
-  bad <- c(1L, 2L, 5L, 7L)  # two units of stratum 1, none of stratum 2
+  bad <- c(1L, 2L, 5L, 7L) # two units of stratum 1, none of stratum 2
   seen <- character()
   for (cells in c(4L, 8L, 12L, 4194304L)) {
     local_mocked_bindings(.take_block = cells, .package = "sondage")
@@ -234,8 +267,10 @@ test_that("stratum takes are checked in every block of replicates", {
       cols[[at]] <- bad
       for (shape in c("matrix", "list")) {
         drawn <- if (shape == "matrix") do.call(cbind, cols) else cols
-        err <- expect_error(check_takes(drawn, pik, st),
-                            class = "sondage_error_invalid_sample")
+        err <- expect_error(
+          check_takes(drawn, pik, st),
+          class = "sondage_error_invalid_sample"
+        )
         expect_identical(err$replicate, at)
         expect_identical(err$strata, c("1", "2"))
         expect_identical(err$realized, c(2L, 0L))
@@ -254,8 +289,10 @@ test_that("the first wrong replicate is reported across blocks", {
   cols <- replicate(6, c(1L, 3L, 5L, 7L), simplify = FALSE)
   cols[[2]] <- c(1L, 3L, 5L, 6L)
   cols[[5]] <- c(1L, 2L, 5L, 7L)
-  err <- expect_error(check_takes(cols, pik, st),
-                      class = "sondage_error_invalid_sample")
+  err <- expect_error(
+    check_takes(cols, pik, st),
+    class = "sondage_error_invalid_sample"
+  )
   expect_identical(err$replicate, 2L)
   expect_identical(err$strata, c("3", "4"))
 })
@@ -266,12 +303,19 @@ test_that("a list batch of unequal sizes is split at the right units", {
   local_mocked_bindings(.take_block = 6L, .package = "sondage")
   pik <- c(0.5, 0.5, 0.5, 0.5, 0.5)
   st <- c(1, 1, 2, 2, 3)
-  draws <- list(c(1L, 3L), c(2L, 4L, 5L), c(1L, 4L), c(2L, 3L, 5L),
-                c(1L, 3L, 5L))
+  draws <- list(
+    c(1L, 3L),
+    c(2L, 4L, 5L),
+    c(1L, 4L),
+    c(2L, 3L, 5L),
+    c(1L, 3L, 5L)
+  )
   expect_silent(check_takes(draws, pik, st))
   draws[[4]] <- c(3L, 4L, 5L)
-  err <- expect_error(check_takes(draws, pik, st),
-                      class = "sondage_error_invalid_sample")
+  err <- expect_error(
+    check_takes(draws, pik, st),
+    class = "sondage_error_invalid_sample"
+  )
   expect_identical(err$replicate, 4L)
   expect_identical(err$strata, c("1", "2"))
 })
@@ -284,15 +328,27 @@ test_that("more cells than an integer holds are checked without a table", {
   p <- c(1, rep(0, H - 1L))
   drawn <- matrix(1L, nrow = 1L, ncol = 40L)
   expect_silent(
-    sondage:::.check_cube_takes(drawn, p, seq_len(H),
-                                as.character(seq_len(H)), rep(TRUE, H),
-                                1e-10, wr = FALSE)
+    sondage:::.check_cube_takes(
+      drawn,
+      p,
+      seq_len(H),
+      as.character(seq_len(H)),
+      rep(TRUE, H),
+      1e-10,
+      wr = FALSE
+    )
   )
   drawn[1L, 37L] <- 2L
   err <- expect_error(
-    sondage:::.check_cube_takes(drawn, p, seq_len(H),
-                                as.character(seq_len(H)), rep(TRUE, H),
-                                1e-10, wr = FALSE),
+    sondage:::.check_cube_takes(
+      drawn,
+      p,
+      seq_len(H),
+      as.character(seq_len(H)),
+      rep(TRUE, H),
+      1e-10,
+      wr = FALSE
+    ),
     class = "sondage_error_invalid_sample"
   )
   expect_identical(err$replicate, 37L)

@@ -12,41 +12,62 @@ h <- c(0.5, 1.5, 1)
 
 classed_cases <- list(
   he_jip_dense = list(quote(he_jip(big)), "sondage_error_dense_too_large"),
-  hajek_jip_dense = list(quote(hajek_jip(big)),
-                         "sondage_error_dense_too_large"),
+  hajek_jip_dense = list(
+    quote(hajek_jip(big)),
+    "sondage_error_dense_too_large"
+  ),
   ep_wor_dots = list(quote(equal_prob_wor(10, 3, foo = 1)), "sondage_error"),
-  ep_wor_sys_dots = list(quote(equal_prob_wor(10, 3, method = "systematic",
-                                              foo = 1)), "sondage_error"),
-  ep_wor_bern_dots = list(quote(equal_prob_wor(10, 3, method = "bernoulli",
-                                               foo = 1)), "sondage_error"),
-  ep_wor_batch_dots = list(quote(equal_prob_wor(10, 3, nrep = 2, foo = 1)),
-                           "sondage_error"),
+  ep_wor_sys_dots = list(
+    quote(equal_prob_wor(10, 3, method = "systematic", foo = 1)),
+    "sondage_error"
+  ),
+  ep_wor_bern_dots = list(
+    quote(equal_prob_wor(10, 3, method = "bernoulli", foo = 1)),
+    "sondage_error"
+  ),
+  ep_wor_batch_dots = list(
+    quote(equal_prob_wor(10, 3, nrep = 2, foo = 1)),
+    "sondage_error"
+  ),
   ep_wr_dots = list(quote(equal_prob_wr(10, 3, foo = 1)), "sondage_error"),
-  ep_wr_batch_dots = list(quote(equal_prob_wr(10, 3, nrep = 2, foo = 1)),
-                          "sondage_error"),
-  up_wor_dots = list(quote(unequal_prob_wor(pik, method = "cps", foo = 1)),
-                     "sondage_error"),
-  up_wr_dots = list(quote(unequal_prob_wr(h, method = "chromy", foo = 1)),
-                    "sondage_error"),
-  up_wr_batch_dots = list(quote(unequal_prob_wr(h, method = "chromy",
-                                                nrep = 2, foo = 1)),
-                          "sondage_error"),
-  balance_inf_sample = list(quote(sample_balance(rep(0.5, 12),
-                                                 sample = c(1, Inf),
-                                                 aux = 1:12)),
-                            "sondage_error"),
+  ep_wr_batch_dots = list(
+    quote(equal_prob_wr(10, 3, nrep = 2, foo = 1)),
+    "sondage_error"
+  ),
+  up_wor_dots = list(
+    quote(unequal_prob_wor(pik, method = "cps", foo = 1)),
+    "sondage_error"
+  ),
+  up_wr_dots = list(
+    quote(unequal_prob_wr(h, method = "chromy", foo = 1)),
+    "sondage_error"
+  ),
+  up_wr_batch_dots = list(
+    quote(unequal_prob_wr(h, method = "chromy", nrep = 2, foo = 1)),
+    "sondage_error"
+  ),
+  balance_inf_sample = list(
+    quote(sample_balance(rep(0.5, 12), sample = c(1, Inf), aux = 1:12)),
+    "sondage_error"
+  ),
   hits_empty = list(quote(expected_hits(numeric(0), 1)), "sondage_error"),
   neighbors_null = list(quote(spread_neighbors(NULL, 1:2)), "sondage_error"),
-  pik_too_few_positive = list(quote(inclusion_prob(c(1, 2, 0), 3)),
-                              "sondage_error"),
-  joint_two_methods = list(quote(joint_inclusion_prob(pik, method = c("cps",
-                                                      "brewer"))),
-                           "sondage_error_unknown_method"),
-  hits_two_methods = list(quote(joint_expected_hits(h, method = c("chromy",
-                                                    "multinomial"))),
-                          "sondage_error_unknown_method"),
-  joint_numeric_method = list(quote(joint_inclusion_prob(pik, method = 3)),
-                              "sondage_error_unknown_method")
+  pik_too_few_positive = list(
+    quote(inclusion_prob(c(1, 2, 0), 3)),
+    "sondage_error"
+  ),
+  joint_two_methods = list(
+    quote(joint_inclusion_prob(pik, method = c("cps", "brewer"))),
+    "sondage_error_unknown_method"
+  ),
+  hits_two_methods = list(
+    quote(joint_expected_hits(h, method = c("chromy", "multinomial"))),
+    "sondage_error_unknown_method"
+  ),
+  joint_numeric_method = list(
+    quote(joint_inclusion_prob(pik, method = 3)),
+    "sondage_error_unknown_method"
+  )
 )
 
 test_that("each case raises its class, with no raw warning on the way", {
@@ -66,7 +87,9 @@ test_that("each case raises its class, with no raw warning on the way", {
     )
     expect_s3_class(err, case[[2L]])
     expect_s3_class(err, "sondage_error")
-    for (w in warned) expect_s3_class(w, "sondage_warning")
+    for (w in warned) {
+      expect_s3_class(w, "sondage_warning")
+    }
     checked <- c(checked, nm)
   }
   expect_setequal(checked, names(classed_cases))
@@ -84,8 +107,10 @@ test_that("the dense refusal of the approximations carries its fields", {
 
 test_that("the fixes refuse no valid call", {
   # eps is still caught by its own message on both WOR routes
-  expect_error(unequal_prob_wor(pik, method = "cps", eps = 1e-6),
-               class = "sondage_error")
+  expect_error(
+    unequal_prob_wor(pik, method = "cps", eps = 1e-6),
+    class = "sondage_error"
+  )
   # A data frame of coordinates is still a valid spread
   nb <- spread_neighbors(data.frame(x = c(0, 1, 4)), 1:3, k = 1)
   expect_identical(nb$neighbor, c(2L, 1L, 2L))

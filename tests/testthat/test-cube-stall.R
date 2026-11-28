@@ -14,7 +14,9 @@ stall_frame <- function() {
   pik <- inclusion_prob(size, 300)
   hits <- expected_hits(size, 300)
   list(
-    pik = pik, hits = hits, st = st,
+    pik = pik,
+    hits = hits,
+    st = st,
     X_wor = cbind(sapply(1:3, function(h) pik * (st == h)), aux),
     X_wr = cbind(sapply(1:3, function(h) hits * (st == h)), aux)
   )

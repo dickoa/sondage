@@ -257,8 +257,14 @@ balanced_wr <- function(
   } else if (nrep == 1L) {
     .Call(C_cube_wr_stratified, hits, X, strata_int, eps)
   } else {
-    .Call(C_cube_wr_stratified_batch, hits, X, strata_int, eps,
-          as.integer(nrep))
+    .Call(
+      C_cube_wr_stratified_batch,
+      hits,
+      X,
+      strata_int,
+      eps,
+      as.integer(nrep)
+    )
   }
   .check_cube_takes(
     drawn,

@@ -69,7 +69,7 @@ The units removed are
 those with \code{pik} exactly 1, which the sampler takes first, and units at
 exactly 0 never enter. No other value counts as resolved, and the
 \code{eps} argument of \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} plays no part in the rule.
-The rule is part of the package's contract, and its tests pin it. A
+The rule is part of the package's contract with tests to pin it. A
 later version may return the exact joint probabilities on more
 designs, and will not return them on fewer, so code that applies the
 rule of an earlier version never takes an approximate matrix for an

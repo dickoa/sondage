@@ -187,8 +187,7 @@ he_jip <- function(pik, sample = NULL, eps = 1e-6, sample_idx = NULL, ...) {
 #' max(abs(pikl - he))
 #'
 #' @export
-hajek_jip <- function(pik, sample = NULL, eps = 1e-6, sample_idx = NULL,
-                      ...) {
+hajek_jip <- function(pik, sample = NULL, eps = 1e-6, sample_idx = NULL, ...) {
   sample_idx <- .jip_units(sample, sample_idx)
   sample_idx <- .check_jip_approx_args(pik, sample_idx, ...names(), "hajek_jip")
   eps <- .check_eps(eps)
@@ -349,8 +348,10 @@ hajek_jip <- function(pik, sample = NULL, eps = 1e-6, sample_idx = NULL,
 #' @noRd
 .jip_units <- function(sample, sample_idx) {
   if (!is.null(sample) && !is.null(sample_idx)) {
-    .abort("give the units as 'sample' or as 'sample_idx', not both",
-           call. = FALSE)
+    .abort(
+      "give the units as 'sample' or as 'sample_idx', not both",
+      call. = FALSE
+    )
   }
   if (is.null(sample)) sample_idx else sample
 }

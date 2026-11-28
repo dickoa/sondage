@@ -24,24 +24,36 @@ direct_row_sums <- function(pik, rows, eps = 1e-6) {
     den[abs(den) < 1e-15] <- 1e-15
     ck <- (n - 1) / den
   }
-  vapply(rows, function(i) {
-    if (cert[i]) {
-      return(sum(pmin(pik[i], pik)))
-    }
-    r <- pik[i] + sum(pmin(pik[i], pik[cert]))
-    if (valid[i] && pairs) {
-      for (j in setdiff(which(valid), i)) {
-        f <- pik[i] * pik[j] * (ck[i] + ck[j]) / 2
-        r <- r + min(max(f, 0), pik[i], pik[j])
+  vapply(
+    rows,
+    function(i) {
+      if (cert[i]) {
+        return(sum(pmin(pik[i], pik)))
       }
-    }
-    r
-  }, numeric(1))
+      r <- pik[i] + sum(pmin(pik[i], pik[cert]))
+      if (valid[i] && pairs) {
+        for (j in setdiff(which(valid), i)) {
+          f <- pik[i] * pik[j] * (ck[i] + ck[j]) / 2
+          r <- r + min(max(f, 0), pik[i], pik[j])
+        }
+      }
+      r
+    },
+    numeric(1)
+  )
 }
 
 # Skewed n = 2 frame with a defect of about 6.9% of n
-skewed <- c(0.190194, 0.702073, 0.168549, 0.026420, 0.441842, 0.304860,
-            0.109806, 0.056256)
+skewed <- c(
+  0.190194,
+  0.702073,
+  0.168549,
+  0.026420,
+  0.441842,
+  0.304860,
+  0.109806,
+  0.056256
+)
 
 ## Row sums without the matrix
 
@@ -59,11 +71,17 @@ test_that("row sums match the definition, before the lower lift", {
   for (r in 1:400) {
     N <- sample(3:60, 1)
     n <- sample(c(2, 2, 3, 4, 8), 1)
-    if (n >= N) next
+    if (n >= N) {
+      next
+    }
     x <- rlnorm(N, 0, sample(c(0.2, 1, 2, 3), 1))
-    if (r %% 3 == 0) x <- rep(x[1:3], length.out = N)
+    if (r %% 3 == 0) {
+      x <- rep(x[1:3], length.out = N)
+    }
     pik <- inclusion_prob(x, n)
-    if (r %% 5 == 0) pik[sample(N, 1)] <- 1e-9
+    if (r %% 5 == 0) {
+      pik[sample(N, 1)] <- 1e-9
+    }
     eps <- sample(c(1e-6, 1e-3, 0.05), 1)
     if (r %% 4 == 0) {
       big <- runif(1, 0.3, 0.8)
@@ -71,9 +89,11 @@ test_that("row sums match the definition, before the lower lift", {
       pik <- c(0.985, big, (1.04 - big) * rest / sum(rest))
       eps <- 0.02
     }
-    expect_equal(.he_row_sums(pik, eps),
-                 direct_row_sums(pik, seq_along(pik), eps),
-                 tolerance = 1e-12)
+    expect_equal(
+      .he_row_sums(pik, eps),
+      direct_row_sums(pik, seq_along(pik), eps),
+      tolerance = 1e-12
+    )
     valid <- pik > eps & pik < 1 - eps
     nv <- sum(pik[valid])
     if (sum(valid) >= 2 && nv > 1 + eps) {
@@ -103,14 +123,20 @@ test_that("a unit at the pole is summed as the C code patches it", {
     n - (2 * n - 1) / (n - 1) * p + sum(p^2) / (n - 1)
   }
   signs <- character(0)
-  for (pik in list(c(1/3, 1/3, 0.4), c(1/3, 1/3, 0.5), c(1/3, 1/3, 0.9),
-                   c(1/3, 1/3, 0.5, 1e-9, 1))) {
+  for (pik in list(
+    c(1 / 3, 1 / 3, 0.4),
+    c(1 / 3, 1 / 3, 0.5),
+    c(1 / 3, 1 / 3, 0.9),
+    c(1 / 3, 1 / 3, 0.5, 1e-9, 1)
+  )) {
     d <- den(pik[pik > 1e-6 & pik < 1 - 1e-6])
     expect_lt(min(abs(d)), 1e-15)
     signs <- c(signs, as.character(sign(d[which.min(abs(d))])))
-    expect_equal(.he_row_sums(pik, 1e-6),
-                 direct_row_sums(pik, seq_along(pik)),
-                 tolerance = 1e-12)
+    expect_equal(
+      .he_row_sums(pik, 1e-6),
+      direct_row_sums(pik, seq_along(pik)),
+      tolerance = 1e-12
+    )
   }
   # A negative patched denominator is among the cases
   expect_true("-1" %in% signs)
@@ -120,10 +146,16 @@ test_that("row sums at large N match the direct sum on sampled rows", {
   set.seed(6)
   pik <- inclusion_prob(rlnorm(20000, 0, 2), 2)
   rows <- c(which.max(pik), sample(20000, 30))
-  expect_equal(.he_row_sums(pik, 1e-6)[rows], direct_row_sums(pik, rows),
-               tolerance = 1e-10)
-  expect_equal(direct_row_sums(skewed, 1:8), rowSums(he_matrix(skewed)),
-               tolerance = 1e-12)
+  expect_equal(
+    .he_row_sums(pik, 1e-6)[rows],
+    direct_row_sums(pik, rows),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    direct_row_sums(skewed, 1:8),
+    rowSums(he_matrix(skewed)),
+    tolerance = 1e-12
+  )
 })
 
 ## The lift to the Frechet lower bound
@@ -143,27 +175,34 @@ test_that("each pair is the clamped formula, raised to pi_i + pi_j - 1", {
   }
   lifted <- 0L
   set.seed(8)
-  frames <- c(list(c(0.9, 0.8, 0.7, 0.6)),
-              lapply(1:30, function(r) {
-                N <- sample(6:40, 1)
-                inclusion_prob(runif(N, 1, 2), round(0.75 * N))
-              }))
+  frames <- c(
+    list(c(0.9, 0.8, 0.7, 0.6)),
+    lapply(1:30, function(r) {
+      N <- sample(6:40, 1)
+      inclusion_prob(runif(N, 1, 2), round(0.75 * N))
+    })
+  )
   for (pik in frames) {
     N <- length(pik)
     J <- he_matrix(pik)
     want <- J
-    for (i in 1:N) for (j in 1:N) {
-      if (i != j) {
-        v <- pre(pik, i, j)
-        lo <- pik[i] + pik[j] - 1
-        lifted <- lifted + (v < lo)
-        want[i, j] <- max(v, lo)
+    for (i in 1:N) {
+      for (j in 1:N) {
+        if (i != j) {
+          v <- pre(pik, i, j)
+          lo <- pik[i] + pik[j] - 1
+          lifted <- lifted + (v < lo)
+          want[i, j] <- max(v, lo)
+        }
       }
     }
     expect_equal(J, want, tolerance = 1e-14)
     s <- sample(N, min(N, 5))
-    expect_equal(sondage:::.he_jip_sampled(pik, s, 1e-6), J[s, s],
-                 tolerance = 1e-14)
+    expect_equal(
+      sondage:::.he_jip_sampled(pik, s, 1e-6),
+      J[s, s],
+      tolerance = 1e-14
+    )
   }
   # The frames reach the lift, not only the other clamps
   expect_gt(lifted, 10L)
@@ -193,7 +232,8 @@ test_that("the sampled-only route warns exactly when the full route does", {
       s <- unequal_prob_wor(pik, method = "sps")
       sub <- catch(joint_inclusion_prob(s, sampled_only = TRUE))
       expect_identical(
-        inherits(sub, "sondage_warning_high_entropy_defect"), full_warns
+        inherits(sub, "sondage_warning_high_entropy_defect"),
+        full_warns
       )
       if (full_warns) {
         expect_equal(sub$defect, full$defect, tolerance = 1e-12)
@@ -217,12 +257,18 @@ test_that("every high-entropy method warns on the sampled-only route", {
   covered <- "brewer"
   for (m in c("sps", "pareto", "cube")) {
     set.seed(1)
-    s <- if (m == "cube") balanced_wor(skewed) else
+    s <- if (m == "cube") {
+      balanced_wor(skewed)
+    } else {
       unequal_prob_wor(skewed, method = m)
+    }
     w <- catch(joint_inclusion_prob(s, sampled_only = TRUE))
     expect_s3_class(w, "sondage_warning_high_entropy_defect")
-    expect_equal(w$defect, max(abs(rowSums(he_matrix(skewed)) - 2 * skewed)),
-                 tolerance = 1e-12)
+    expect_equal(
+      w$defect,
+      max(abs(rowSums(he_matrix(skewed)) - 2 * skewed)),
+      tolerance = 1e-12
+    )
     covered <- c(covered, m)
   }
   expect_setequal(covered, sondage:::.he_jip_methods)

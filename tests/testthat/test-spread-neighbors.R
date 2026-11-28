@@ -9,23 +9,31 @@ brute_neighbors <- function(spread, sample, k, queries = sample) {
   spread <- as.matrix(spread)
   rows <- lapply(queries, function(q) {
     others <- setdiff(sample, q)
-    d2 <- vapply(others, function(j) sum((spread[j, ] - spread[q, ])^2),
-                 numeric(1))
+    d2 <- vapply(
+      others,
+      function(j) sum((spread[j, ] - spread[q, ])^2),
+      numeric(1)
+    )
     dk <- sort(d2)[k]
     keep <- d2 <= dk
     o <- order(d2[keep], others[keep])
     nb <- others[keep][o]
     dd <- d2[keep][o]
-    data.frame(unit = rep(as.integer(q), length(nb)), neighbor = as.integer(nb),
-               distance = sqrt(dd),
-               rank = as.integer(vapply(dd, function(x) sum(dd < x) + 1, numeric(1))))
+    data.frame(
+      unit = rep(as.integer(q), length(nb)),
+      neighbor = as.integer(nb),
+      distance = sqrt(dd),
+      rank = as.integer(vapply(dd, function(x) sum(dd < x) + 1, numeric(1)))
+    )
   })
   do.call(rbind, rows)
 }
 
 expect_same_neighbors <- function(got, want, tol = 0) {
-  expect_identical(got[c("unit", "neighbor", "rank")],
-                   want[c("unit", "neighbor", "rank")])
+  expect_identical(
+    got[c("unit", "neighbor", "rank")],
+    want[c("unit", "neighbor", "rank")]
+  )
   expect_lte(max(abs(got$distance - want$distance)), tol)
 }
 
@@ -57,8 +65,10 @@ test_that("integer grids with many ties match the brute force exactly", {
     spread <- matrix(sample(0:4, N * d, replace = TRUE), N, d)
     s <- sample(N, sample(3:min(N, 40), 1))
     k <- sample(1:(length(s) - 1), 1)
-    expect_same_neighbors(spread_neighbors(spread, s, k),
-                          brute_neighbors(spread, s, k))
+    expect_same_neighbors(
+      spread_neighbors(spread, s, k),
+      brute_neighbors(spread, s, k)
+    )
     checked <- checked + 1L
   }
   expect_identical(checked, 40L)
@@ -72,8 +82,11 @@ test_that("continuous coordinates match the brute force", {
     spread <- matrix(rnorm(N * d), N, d)
     s <- sample(N, sample(5:50, 1))
     k <- sample(1:min(6, length(s) - 1), 1)
-    expect_same_neighbors(spread_neighbors(spread, s, k),
-                          brute_neighbors(spread, s, k), tol = 1e-12)
+    expect_same_neighbors(
+      spread_neighbors(spread, s, k),
+      brute_neighbors(spread, s, k),
+      tol = 1e-12
+    )
   }
 })
 
@@ -85,8 +98,11 @@ test_that("a large sample matches the brute force on its first units", {
   nb <- spread_neighbors(spread, s, k = 4)
   got <- nb[nb$unit %in% s[1:15], ]
   rownames(got) <- NULL
-  expect_same_neighbors(got, brute_neighbors(spread, s, 4, queries = s[1:15]),
-                        tol = 1e-12)
+  expect_same_neighbors(
+    got,
+    brute_neighbors(spread, s, 4, queries = s[1:15]),
+    tol = 1e-12
+  )
   expect_true(all(table(nb$unit) >= 4))
 })
 
@@ -120,8 +136,10 @@ test_that("invalid inputs are refused", {
   expect_error(spread_neighbors(spread, 1, k = 1), "from 1 to")
   expect_error(spread_neighbors(spread, 1:3, k = 1.5))
   expect_error(spread_neighbors(matrix(c(1, NA), 2, 1), 1:2, k = 1))
-  expect_error(spread_neighbors(matrix(numeric(0), 3, 0), 1:3, k = 1),
-               "at least one column")
+  expect_error(
+    spread_neighbors(matrix(numeric(0), 3, 0), 1:3, k = 1),
+    "at least one column"
+  )
   expect_error(spread_neighbors(matrix("a", 3, 1), 1:3, k = 1))
 })
 
@@ -166,8 +184,10 @@ test_that("an unsampled outlier leaves sampled neighborhoods unchanged", {
   for (e in c(300, -300)) {
     spread <- cbind(c(0, 0, 0, 2^e * 2^200), c(0, 1, 2, 3) * 2^e)
     out <- spread_neighbors(spread, 1:3, k = 1)
-    expect_identical(out[c("unit", "neighbor", "rank")],
-                     expected[c("unit", "neighbor", "rank")])
+    expect_identical(
+      out[c("unit", "neighbor", "rank")],
+      expected[c("unit", "neighbor", "rank")]
+    )
     expect_identical(out$distance, rep(2^e, 4))
   }
 })

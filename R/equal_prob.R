@@ -67,7 +67,9 @@ equal_prob_wor <- function(
     "method"
   )
   nrep <- .check_nrep_prn(
-    nrep, prn, method,
+    nrep,
+    prn,
+    method,
     supports_prn = .method_supports_prn(method, "ep_wor"),
     supported = "bernoulli"
   )
@@ -196,7 +198,9 @@ equal_prob_wr <- function(N, n, method = "srs", nrep = 1L, prn = NULL, ...) {
 
 #' @noRd
 .systematic_ep_draw <- function(N, n) {
-  if (n == 0L) return(integer(0))
+  if (n == 0L) {
+    return(integer(0))
+  }
   k <- N / n
   u <- runif(1, 0, k)
   # Clamp the vanishingly unlikely rounded U == 0 to a valid index.
@@ -245,8 +249,7 @@ equal_prob_wr <- function(N, n, method = "srs", nrep = 1L, prn = NULL, ...) {
     n <- .check_number(n, "n", integer = TRUE)
   }
   if (fixed && n == 0) {
-    .abort("n = 0; need at least n = 1 for fixed-size sampling",
-           call. = FALSE)
+    .abort("n = 0; need at least n = 1 for fixed-size sampling", call. = FALSE)
   }
   if (!replace && n > N) {
     .abort(

@@ -135,8 +135,11 @@ inclusion_prob.default <- function(x, n, ...) {
   n_pos <- sum(x > 0)
   if (n > n_pos) {
     .abort(
-      sprintf("'n' (%.15g) exceeds the number of units with positive size (%d)",
-              n, n_pos),
+      sprintf(
+        "'n' (%.15g) exceeds the number of units with positive size (%d)",
+        n,
+        n_pos
+      ),
       call. = FALSE
     )
   }
@@ -510,8 +513,11 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
 
   # The high-entropy matrix assumes a fixed size, so a random-size
   # balanced design is refused before the size guards
-  if (inherits(x, "balanced") && !isTRUE(x$fixed_size) &&
-      .balanced_declared_fixed(x$method)) {
+  if (
+    inherits(x, "balanced") &&
+      !isTRUE(x$fixed_size) &&
+      .balanced_declared_fixed(x$method)
+  ) {
     what <- if (identical(x$method, "cube")) {
       "a cube design"
     } else {
@@ -523,8 +529,11 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
       "the method's joint_fn was registered for"
     }
     .abort(
-      "joint_inclusion_prob not available for ", what, " of random ",
-      "size: the strata do not have whole sums of pik, and ", approx,
+      "joint_inclusion_prob not available for ",
+      what,
+      " of random ",
+      "size: the strata do not have whole sums of pik, and ",
+      approx,
       " a fixed size. Use Monte Carlo ",
       "estimates of the joint probabilities, or strata whose pik sum to ",
       "whole numbers.",
@@ -649,8 +658,10 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
   } else {
     pikl <- switch(
       x$method,
-      cps = .cps_check_calibration(.Call(C_cps_jip, as.double(pik)),
-                                   "joint_inclusion_prob: "),
+      cps = .cps_check_calibration(
+        .Call(C_cps_jip, as.double(pik)),
+        "joint_inclusion_prob: "
+      ),
       sampford = .Call(C_sampford_jip, as.double(pik)),
       brewer = switch(
         brewer_exact,
@@ -684,7 +695,6 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
         .design_registered_type(x)
       )
     )
-
   }
 
   # Both routes read the same row sums, those of the approximation before
@@ -743,7 +753,13 @@ joint_inclusion_prob.default <- function(
   N <- length(x)
   n <- if (spec$fixed_size) as.integer(round(sum(x))) else sum(x)
   design <- .new_wor_sample(
-    NULL, x, n, N, spec$method, spec$fixed_size, spec$prob_class,
+    NULL,
+    x,
+    n,
+    N,
+    spec$method,
+    spec$fixed_size,
+    spec$prob_class,
     extra_class = spec$extra_class
   )
   # eps only when the caller gave it, so the WOR method can refuse an eps
@@ -1098,9 +1114,17 @@ joint_expected_hits.default <- function(
   units <- if (is.null(sample)) NULL else .check_joint_units(sample, N)
   # The WR route takes the submatrix from the units with hits > 0
   hits <- integer(N)
-  if (!is.null(units)) hits[units] <- 1L
+  if (!is.null(units)) {
+    hits[units] <- 1L
+  }
   design <- .new_wr_sample(
-    units, x / sum(x), hits, n, N, spec$method, spec$fixed_size,
+    units,
+    x / sum(x),
+    hits,
+    n,
+    N,
+    spec$method,
+    spec$fixed_size,
     spec$prob_class,
     # The class marks the cube as a method with no joint
     extra_class = spec$extra_class
@@ -1175,8 +1199,10 @@ joint_expected_hits.default <- function(
 .numeric_joint_spec <- function(method, wr) {
   generic <- if (wr) "joint_expected_hits()" else "joint_inclusion_prob()"
   if (missing(method)) {
-    .abort(sprintf("'method' is required when 'x' is a numeric vector"),
-           call. = FALSE)
+    .abort(
+      sprintf("'method' is required when 'x' is a numeric vector"),
+      call. = FALSE
+    )
   }
   method <- .check_method_name(method, "method")
   family <- if (wr) {
@@ -1190,7 +1216,8 @@ joint_expected_hits.default <- function(
       .abort(
         sprintf(
           "method '%s' is registered as type '%s'; use %s",
-          method, type,
+          method,
+          type,
           if (wr) "joint_inclusion_prob()" else "joint_expected_hits()"
         ),
         call. = FALSE
@@ -1211,12 +1238,18 @@ joint_expected_hits.default <- function(
   )]
   if (!length(found)) {
     other <- setdiff(names(.dispatcher_specs), family)
-    if (any(vapply(other, function(d) !is.null(.dispatcher_specs[[d]][[method]]),
-                   logical(1)))) {
+    if (
+      any(vapply(
+        other,
+        function(d) !is.null(.dispatcher_specs[[d]][[method]]),
+        logical(1)
+      ))
+    ) {
       .abort(
         sprintf(
           "method '%s' is not %s replacement; use %s",
-          method, if (wr) "with" else "without",
+          method,
+          if (wr) "with" else "without",
           if (wr) "joint_inclusion_prob()" else "joint_expected_hits()"
         ),
         call. = FALSE
@@ -1229,7 +1262,11 @@ joint_expected_hits.default <- function(
   list(
     method = method,
     fixed_size = isTRUE(.dispatcher_specs[[d]][[method]]$fixed_size),
-    prob_class = if (startsWith(d, "equal_prob")) "equal_prob" else "unequal_prob",
+    prob_class = if (startsWith(d, "equal_prob")) {
+      "equal_prob"
+    } else {
+      "unequal_prob"
+    },
     extra_class = if (startsWith(d, "balanced")) "balanced" else character(0),
     equal = startsWith(d, "equal_prob")
   )
@@ -1256,9 +1293,13 @@ joint_expected_hits.default <- function(
 #' Units of a numeric route's submatrix
 #' @noRd
 .check_joint_units <- function(sample, N) {
-  ok <- is.numeric(sample) && is.null(dim(sample)) && !anyNA(sample) &&
-    all(is.finite(sample)) && all(sample == floor(sample)) &&
-    all(sample >= 1 & sample <= N) && !anyDuplicated(sample)
+  ok <- is.numeric(sample) &&
+    is.null(dim(sample)) &&
+    !anyNA(sample) &&
+    all(is.finite(sample)) &&
+    all(sample == floor(sample)) &&
+    all(sample >= 1 & sample <= N) &&
+    !anyDuplicated(sample)
   if (!ok) {
     .abort(
       sprintf(
@@ -1425,8 +1466,12 @@ sampling_cov.wr <- function(x, weighted = FALSE, sampled_only = FALSE, ...) {
   # A subclass with its own joint_expected_hits() method supplies its matrix
   own <- NULL
   for (cl in class(x)) {
-    own <- utils::getS3method("joint_expected_hits", cl, optional = TRUE,
-                              envir = environment())
+    own <- utils::getS3method(
+      "joint_expected_hits",
+      cl,
+      optional = TRUE,
+      envir = environment()
+    )
     if (!is.null(own)) break
   }
   pikl <- if (identical(own, joint_expected_hits.wr)) {
@@ -1585,8 +1630,10 @@ sampling_cov.default <- function(x, ...) {
     cg <- ck[ord]
     m <- length(ord)
     if (is.unsorted(cg)) {
-      .abort("internal error: high-entropy coefficients are not monotone",
-             call. = FALSE)
+      .abort(
+        "internal error: high-entropy coefficients are not monotone",
+        call. = FALSE
+      )
     }
     P <- c(0, cumsum(pg))
     Q <- c(0, cumsum(pg * cg))
@@ -1595,8 +1642,9 @@ sampling_cov.default <- function(x, ...) {
     # Left part, p_j <= p_i: [1, lL] to 0, (lL, uL] unclamped, (uL, k0] to p_j
     lL <- pmin(k0, n_low)
     uL <- pmax(lL, pmin(k0, findInterval(2 / pv - av, cg)))
-    left <- pv / 2 * (av * (P[uL + 1L] - P[lL + 1L]) +
-                        (Q[uL + 1L] - Q[lL + 1L])) +
+    left <- pv /
+      2 *
+      (av * (P[uL + 1L] - P[lL + 1L]) + (Q[uL + 1L] - Q[lL + 1L])) +
       (P[k0 + 1L] - P[uL + 1L])
     # Right part, p_j > p_i: (k0, lR] to 0, (lR, t) unclamped, [t, m] to p_i,
     # with t the first index where p_j (a + c_j) > 2
@@ -1611,7 +1659,9 @@ sampling_cov.default <- function(x, ...) {
       lo[open[!above]] <- mid[!above]
       open <- open[hi[open] - lo[open] > 1L]
     }
-    right <- pv / 2 * (av * (P[hi] - P[lR + 1L]) + (Q[hi] - Q[lR + 1L])) +
+    right <- pv /
+      2 *
+      (av * (P[hi] - P[lR + 1L]) + (Q[hi] - Q[lR + 1L])) +
       pv * (m + 1L - hi)
     left + right
   }

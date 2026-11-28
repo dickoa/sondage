@@ -124,20 +124,26 @@ test_that("cps works with larger populations", {
 })
 
 test_that("cps rejects invalid input", {
-  expect_error(unequal_prob_wor(c(0.5, NA, 0.5), method = "cps"),
-               "missing values")
+  expect_error(
+    unequal_prob_wor(c(0.5, NA, 0.5), method = "cps"),
+    "missing values"
+  )
   expect_error(unequal_prob_wor(c("a", "b"), method = "cps"), "numeric")
   expect_error(unequal_prob_wor(numeric(0), method = "cps"), "empty")
 })
 
 test_that("cps rejects invalid nrep", {
-  expect_error(unequal_prob_wor(c(0.5, 0.5), method = "cps", nrep = 0),
-               "at least 1")
+  expect_error(
+    unequal_prob_wor(c(0.5, 0.5), method = "cps", nrep = 0),
+    "at least 1"
+  )
 })
 
 test_that("cps rejects non-integer sum(pik)", {
-  expect_error(unequal_prob_wor(c(0.49, 0.49, 0.49), method = "cps"),
-               "not close to an integer")
+  expect_error(
+    unequal_prob_wor(c(0.49, 0.49, 0.49), method = "cps"),
+    "not close to an integer"
+  )
 })
 
 test_that("cps batch rejects non-integer sum(pik)", {
@@ -148,8 +154,10 @@ test_that("cps batch rejects non-integer sum(pik)", {
 })
 
 test_that("cps rejects slightly non-integer sum(pik)", {
-  expect_error(unequal_prob_wor(c(0.501, 0.25, 0.25), method = "cps"),
-               "not close to an integer")
+  expect_error(
+    unequal_prob_wor(c(0.501, 0.25, 0.25), method = "cps"),
+    "not close to an integer"
+  )
 })
 
 test_that("cps silently accepts integer sum(pik)", {
@@ -157,13 +165,17 @@ test_that("cps silently accepts integer sum(pik)", {
 })
 
 test_that("cps rejects non-integer nrep", {
-  expect_error(unequal_prob_wor(c(0.5, 0.5), method = "cps", nrep = 2.9),
-               "not close to an integer")
+  expect_error(
+    unequal_prob_wor(c(0.5, 0.5), method = "cps", nrep = 2.9),
+    "not close to an integer"
+  )
 })
 
 test_that("cps rejects Inf nrep", {
-  expect_error(unequal_prob_wor(c(0.5, 0.5), method = "cps", nrep = Inf),
-               "finite")
+  expect_error(
+    unequal_prob_wor(c(0.5, 0.5), method = "cps", nrep = Inf),
+    "finite"
+  )
 })
 
 test_that("cps handles N=1 census", {
@@ -288,8 +300,10 @@ test_that("CPS near-certainty pik: warning reports the units and the boundary", 
   # every target to the relative tolerance, and the warning names the
   # unit and its target.
   pik <- c(1 - 1e-14, 1 - 1e-14, 1e-20, 2e-14 - 1e-20)
-  w <- expect_warning(unequal_prob_wor(pik, method = "cps"),
-                      class = "sondage_warning_cps_calibration")
+  w <- expect_warning(
+    unequal_prob_wor(pik, method = "cps"),
+    class = "sondage_warning_cps_calibration"
+  )
   expect_identical(w$worst_unit, 1L)
   expect_true(w$worst_relative)
   expect_identical(w$near_boundary, 4L)
@@ -335,7 +349,7 @@ test_that("CPS near-certainty: realized pik close to the target", {
 test_that("CPS with well-spread pik converges silently", {
   # Complement to the near-certainty test: without boundary units,
   # Newton converges in ~15 iter and no warning fires.
-  pik <- c(0.2, 0.4, 0.5, 0.6, 0.3)  # sum = 2
+  pik <- c(0.2, 0.4, 0.5, 0.6, 0.3) # sum = 2
   expect_silent(res <- unequal_prob_wor(pik, method = "cps"))
   expect_length(res$sample, 2)
 })
@@ -377,10 +391,16 @@ test_that("CPS one-draw selection frequency matches its target", {
 test_that("CPS samples of two or more draws are unchanged by the one-draw path", {
   set.seed(1)
   a <- unequal_prob_wor(c(0.2, 0.4, 0.5, 0.6, 0.3), method = "cps", nrep = 5)
-  expect_identical(as.vector(a$sample), c(2L, 5L, 4L, 5L, 3L, 4L, 1L, 5L, 4L, 5L))
+  expect_identical(
+    as.vector(a$sample),
+    c(2L, 5L, 4L, 5L, 3L, 4L, 1L, 5L, 4L, 5L)
+  )
   set.seed(2)
-  b <- unequal_prob_wor(c(0.15, 0.35, 0.5, 0.65, 0.55, 0.8), method = "cps",
-                        nrep = 5)
+  b <- unequal_prob_wor(
+    c(0.15, 0.35, 0.5, 0.65, 0.55, 0.8),
+    method = "cps",
+    nrep = 5
+  )
   expect_identical(
     as.vector(b$sample),
     c(3L, 4L, 6L, 2L, 4L, 6L, 2L, 4L, 6L, 3L, 4L, 5L, 4L, 5L, 6L)

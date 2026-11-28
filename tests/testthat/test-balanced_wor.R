@@ -515,7 +515,8 @@ test_that("cube handles collinear aux with condition_aux = TRUE", {
 
   # Build highly collinear aux: 3 independent + 7 dependent
   base <- matrix(rnorm(N * 3), ncol = 3)
-  dependent <- base %*% matrix(rnorm(21), nrow = 3, ncol = 7) +
+  dependent <- base %*%
+    matrix(rnorm(21), nrow = 3, ncol = 7) +
     matrix(rnorm(N * 7, sd = 1e-8), ncol = 7)
   aux <- cbind(base, dependent)
 
@@ -587,8 +588,13 @@ test_that("condition_aux keeps the Horvitz-Thompson balancing equations", {
   pik2 <- rep(pik, 2)
   aux2 <- cbind(pik2 * rep(rep(0:1, each = 3), 2))
   set.seed(2)
-  S <- balanced_wor(pik2, aux = aux2, strata = strata, condition_aux = TRUE,
-                    nrep = 1000)$sample
+  S <- balanced_wor(
+    pik2,
+    aux = aux2,
+    strata = strata,
+    condition_aux = TRUE,
+    nrep = 1000
+  )$sample
   ht <- apply(S, 2, function(s) sum(aux2[s] / pik2[s]))
   expect_equal(ht, rep(sum(aux2), 1000), tolerance = 1e-10)
 })
@@ -601,13 +607,23 @@ test_that("condition_aux does not depend on the scale of a column", {
   X <- cbind(pik * group, runif(6))
   ref <- .condition_cube_aux(X, pik)
   for (sc in c(1e-12, 1e-8, 1e8)) {
-    expect_equal(.condition_cube_aux(sc * X, pik), ref, tolerance = 1e-10,
-                 info = paste("scale", sc))
+    expect_equal(
+      .condition_cube_aux(sc * X, pik),
+      ref,
+      tolerance = 1e-10,
+      info = paste("scale", sc)
+    )
     set.seed(2)
-    S <- balanced_wor(pik, aux = sc * pik * group, condition_aux = TRUE,
-                      nrep = 2000)$sample
-    expect_true(all(colSums(matrix(group[S], nrow = 2)) == 1),
-                info = paste("scale", sc))
+    S <- balanced_wor(
+      pik,
+      aux = sc * pik * group,
+      condition_aux = TRUE,
+      nrep = 2000
+    )$sample
+    expect_true(
+      all(colSums(matrix(group[S], nrow = 2)) == 1),
+      info = paste("scale", sc)
+    )
   }
   # A column constant in aux / pik is the size constraint at any scale.
   expect_identical(ncol(.condition_cube_aux(cbind(1e-9 * pik), pik)), 0L)
@@ -628,8 +644,13 @@ test_that("stratified condition_aux drops columns constant within strata", {
   aux <- cbind(strata == 1, strata == 2, strata == 3, real_z) * 1
   expect_identical(ncol(.condition_cube_aux(aux, pik, strata = strata)), 1L)
   set.seed(1)
-  S <- balanced_wor(pik, aux = aux, strata = strata, condition_aux = TRUE,
-                    nrep = 500)$sample
+  S <- balanced_wor(
+    pik,
+    aux = aux,
+    strata = strata,
+    condition_aux = TRUE,
+    nrep = 500
+  )$sample
   expect_lt(ht_error(S, aux, pik), 1e-10)
 
   # Unequal pik within strata: the redundant direction is pik times the
@@ -641,8 +662,13 @@ test_that("stratified condition_aux drops columns constant within strata", {
   aux2 <- cbind(pik2 * (st2 == 1), z)
   expect_identical(ncol(.condition_cube_aux(aux2, pik2, strata = st2)), 1L)
   set.seed(2)
-  S <- balanced_wor(pik2, aux = aux2, strata = st2, condition_aux = TRUE,
-                    nrep = 500)$sample
+  S <- balanced_wor(
+    pik2,
+    aux = aux2,
+    strata = st2,
+    condition_aux = TRUE,
+    nrep = 500
+  )$sample
   expect_lt(ht_error(S, aux2, pik2), 1e-10)
 })
 
@@ -654,8 +680,9 @@ test_that("condition_aux keeps a constant column under unequal pik", {
   one <- matrix(1, 20, 1)
   hajek <- function(S) var(apply(S, 2, function(s) sum(1 / pik[s])))
   set.seed(3)
-  cond <- hajek(balanced_wor(pik, aux = one, condition_aux = TRUE,
-                             nrep = 2000)$sample)
+  cond <- hajek(
+    balanced_wor(pik, aux = one, condition_aux = TRUE, nrep = 2000)$sample
+  )
   set.seed(3)
   size_only <- hajek(balanced_wor(pik, nrep = 2000)$sample)
   expect_lt(cond, 0.85 * size_only)

@@ -33,13 +33,17 @@ enumerate_order <- function(p) {
   K <- length(p)
   J <- matrix(0, K, K)
   walk <- function(t, s, prob, sel) {
-    if (prob == 0) return(invisible())
+    if (prob == 0) {
+      return(invisible())
+    }
     if (t > K) {
       J[sel, sel] <<- J[sel, sel] + prob
       return(invisible())
     }
     ph <- st[t, 1L + s]
-    if (ph > 0) walk(t + 1, s + 1 - st[t, "d"], prob * ph, c(sel, t))
+    if (ph > 0) {
+      walk(t + 1, s + 1 - st[t, "d"], prob * ph, c(sel, t))
+    }
     if (ph < 1) walk(t + 1, s - st[t, "d"], prob * (1 - ph), sel)
   }
   walk(1, 0, 1, integer(0))
@@ -65,7 +69,9 @@ split_hits <- function(hits) {
     }
     r[r > 0] <- r[r > 0] * left / sum(r[r > 0])
     up <- r >= 1
-    if (!any(up)) break
+    if (!any(up)) {
+      break
+    }
     f[up] <- f[up] + 1
     r[up] <- 0
   }
@@ -105,7 +111,8 @@ test_that("joint expected hits equal the enumeration of the procedure", {
   for (r in 1:60) {
     N <- sample(2:8, 1)
     kind <- c("continuous", "whole parts", "dyadic", "equal")[r %% 4 + 1]
-    hits <- switch(kind,
+    hits <- switch(
+      kind,
       continuous = expected_hits(rlnorm(N), sample(1:N, 1)),
       "whole parts" = {
         h <- runif(N) + sample(0:2, N, TRUE)
@@ -122,8 +129,11 @@ test_that("joint expected hits equal the enumeration of the procedure", {
     J <- joint_expected_hits(s)
     expect_entries(J, E, 1e-12)
     idx <- which(s$hits > 0)
-    expect_entries(joint_expected_hits(s, sampled_only = TRUE),
-                   E[idx, idx, drop = FALSE], 1e-12)
+    expect_entries(
+      joint_expected_hits(s, sampled_only = TRUE),
+      E[idx, idx, drop = FALSE],
+      1e-12
+    )
     kinds <- c(kinds, kind)
   }
   expect_setequal(kinds, c("continuous", "whole parts", "dyadic", "equal"))
@@ -163,7 +173,9 @@ test_that("row sums equal n times the expected hits on every frame", {
   for (r in 1:40) {
     N <- sample(c(10, 50, 300), 1)
     h <- rlnorm(N, 0, sample(c(0.3, 1.5), 1))
-    if (r %% 3 == 0) h <- round(h * 4) / 4 + 0.25
+    if (r %% 3 == 0) {
+      h <- round(h * 4) / 4 + 0.25
+    }
     hits <- expected_hits(h, sample(1:(2 * N), 1))
     n <- round(sum(hits))
     J <- joint_expected_hits(unequal_prob_wr(hits, method = "chromy"))
@@ -178,8 +190,11 @@ test_that("the sampled-only matrix is the submatrix of the full one", {
   hits <- expected_hits(rlnorm(400), 60)
   s <- unequal_prob_wr(hits, method = "chromy")
   idx <- which(s$hits > 0)
-  expect_entries(joint_expected_hits(s, sampled_only = TRUE),
-                 joint_expected_hits(s)[idx, idx], 1e-12)
+  expect_entries(
+    joint_expected_hits(s, sampled_only = TRUE),
+    joint_expected_hits(s)[idx, idx],
+    1e-12
+  )
 })
 
 test_that("draws of the sampler match the exact values", {
@@ -213,7 +228,9 @@ test_that("one fractional place gives exact zeros, more gives none", {
     # sample.int, since sample(2:2, 1) would draw from 1:2
     n <- 1L + sample.int(N %/% 3 - 1L, 1)
     hits <- expected_hits(rlnorm(N, 0, sample(c(0.3, 1, 2.5), 1)), n)
-    if (any(hits >= 1)) next
+    if (any(hits >= 1)) {
+      next
+    }
     J <- joint_expected_hits(unequal_prob_wr(hits, method = "chromy"))
     expect_gt(min(J[upper.tri(J)]), 0)
     checked <- checked + 1L

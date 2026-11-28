@@ -144,8 +144,11 @@ test_that("the joint expected hits have the exact structure of the design", {
 
   # A unit with a whole part is hit in every sample.
   big <- which(mr_hits >= 1)
-  expect_true(all(J[big, -big] >= rep(mr_hits[-big], each = length(big)) -
-    1e-12))
+  expect_true(all(
+    J[big, -big] >=
+      rep(mr_hits[-big], each = length(big)) -
+        1e-12
+  ))
 
   idx <- which(s$hits > 0)
   expect_identical(
@@ -167,9 +170,13 @@ test_that("pairs that never occur together are exactly zero", {
   hi <- cumsum(f)
   lo <- hi - f
   u <- (seq_len(20000) - 0.5) / 20000
-  I <- vapply(u, function(v) {
-    as.integer(floor(hi - v) > floor(lo - v))
-  }, integer(length(e)))
+  I <- vapply(
+    u,
+    function(v) {
+      as.integer(floor(hi - v) > floor(lo - v))
+    },
+    integer(length(e))
+  )
   ever <- tcrossprod(I + floor(e)) > 0
   expect_true(all(J[!ever] == 0))
   expect_true(all(J[ever] > 0))
@@ -232,7 +239,10 @@ test_that("a batch of draws matches the same number of single draws", {
   singles <- lapply(1:4, function(i) {
     unequal_prob_wr(mr_hits, method = "systematic_mr")
   })
-  expect_identical(batch$sample, do.call(cbind, lapply(singles, `[[`, "sample")))
+  expect_identical(
+    batch$sample,
+    do.call(cbind, lapply(singles, `[[`, "sample"))
+  )
   expect_identical(batch$hits, do.call(cbind, lapply(singles, `[[`, "hits")))
   expect_identical(dim(batch$sample), c(7L, 4L))
   expect_identical(dim(batch$hits), c(length(mr_hits), 4L))

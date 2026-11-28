@@ -65,8 +65,15 @@ test_that("every unmarked constraint holds exactly, on every cube path", {
   N <- 60
   seen <- character()
   marked <- 0
-  for (path in c("plain", "batch", "strata", "strata_batch", "strata_list",
-                 "condition", "bounds")) {
+  for (path in c(
+    "plain",
+    "batch",
+    "strata",
+    "strata_batch",
+    "strata_list",
+    "condition",
+    "bounds"
+  )) {
     for (rep_seed in 1:6) {
       set.seed(rep_seed)
       size <- rgamma(N, 2)
@@ -97,14 +104,19 @@ test_that("every unmarked constraint holds exactly, on every cube path", {
         strata_list = suppressWarnings(
           balanced_wor(pik, aux = aux, strata = strata, nrep = 3)
         ),
-        condition = balanced_wor(pik,
-                                 aux = cbind(aux, k = 1, e = 2 * aux[, "b"]),
-                                 condition_aux = TRUE, nrep = 2),
+        condition = balanced_wor(
+          pik,
+          aux = cbind(aux, k = 1, e = 2 * aux[, "b"]),
+          condition_aux = TRUE,
+          nrep = 2
+        ),
         bounds = {
           B <- sapply(1:3, function(g) as.double(strata == g))
           S <- colSums(B * pik)
           suppressWarnings(balanced_wor(
-            pik, aux = aux[, 1:2], nrep = 2,
+            pik,
+            aux = aux[, 1:2],
+            nrep = 2,
             bounds = list(B = B, lower = floor(S), upper = ceiling(S))
           ))
         }
@@ -118,8 +130,13 @@ test_that("every unmarked constraint holds exactly, on every cube path", {
       )
       expect_identical(s$fixed_size, path != "strata_list")
       bal <- s$balance
-      used_aux <- if (path == "condition") cbind(aux, k = 1, e = 2 * aux[, "b"]) else
-        if (path == "bounds") aux[, 1:2] else aux
+      used_aux <- if (path == "condition") {
+        cbind(aux, k = 1, e = 2 * aux[, "b"])
+      } else if (path == "bounds") {
+        aux[, 1:2]
+      } else {
+        aux
+      }
       gaps <- aux_gap(s, used_aux[, bal$aux_used, drop = FALSE])
       rel <- bal$relaxed
       expect_identical(ncol(rel), length(bal$landing_units))
@@ -152,8 +169,15 @@ test_that("every unmarked constraint holds exactly, on every cube path", {
   }
   expect_setequal(
     unique(seen),
-    c("plain", "batch", "strata", "strata_batch", "strata_list",
-      "condition", "bounds")
+    c(
+      "plain",
+      "batch",
+      "strata",
+      "strata_batch",
+      "strata_list",
+      "condition",
+      "bounds"
+    )
   )
   # The sweep must reach relaxed constraints, or it checks nothing
   expect_gt(marked, 0)
@@ -164,7 +188,7 @@ test_that("a non-whole stratum sum marks the size constraint", {
   # cannot get its expected size, so the size constraint cannot hold and
   # must be marked (the landing ends on a coin flip there).
   set.seed(3)
-  pik <- rep(c(0.35, 0.55), c(10, 10))  # stratum sums 3.5 and 5.5
+  pik <- rep(c(0.35, 0.55), c(10, 10)) # stratum sums 3.5 and 5.5
   strata <- rep(1:2, each = 10)
   s <- suppressWarnings(balanced_wor(pik, strata = strata, nrep = 4))
   expect_true(all(s$balance$relaxed["size", ]))

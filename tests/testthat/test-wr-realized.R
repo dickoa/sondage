@@ -47,8 +47,10 @@ test_that("the covariance of a draw that never varies is zero", {
     expect_true(all(s$hits == c(1L, 0L)))
     s1 <- unequal_prob_wr(c(1, 1e-15), method = method)
     expect_identical(unname(sampling_cov(s1)), matrix(0, 2, 2))
-    expect_identical(unname(sampling_cov(s1, sampled_only = TRUE)),
-                     matrix(0, 1, 1))
+    expect_identical(
+      unname(sampling_cov(s1, sampled_only = TRUE)),
+      matrix(0, 1, 1)
+    )
     kinds <- c(kinds, method)
   }
   expect_setequal(kinds, c("chromy", "systematic_mr"))
@@ -78,8 +80,7 @@ test_that("joint_expected_hits() carries no internal attribute", {
     expect_null(attr(joint_expected_hits(s), "realized"))
     expect_null(attr(joint_expected_hits(s, sampled_only = TRUE), "realized"))
     expect_null(
-      attr(joint_expected_hits(c(0.5, 0.75, 0.75), method = method),
-           "realized")
+      attr(joint_expected_hits(c(0.5, 0.75, 0.75), method = method), "realized")
     )
   }
 })
@@ -94,7 +95,8 @@ test_that("joint_expected_hits() carries no internal attribute", {
 
 test_that("sampling_cov dispatches joint_expected_hits on a subclass", {
   registerS3method(
-    "joint_expected_hits", "wr_realized_sub",
+    "joint_expected_hits",
+    "wr_realized_sub",
     function(x, ...) matrix(c(2, 0, 0, 2), 2L),
     envir = asNamespace("sondage")
   )
@@ -151,9 +153,16 @@ test_that("a unit hit only at the pinned end keeps that chance", {
   # The last bits decide the case, so the comparison with an R oracle is
   # kept off CRAN's platforms
   skip_on_cran()
-  h <- c(0x1.3335b26e6c4e5p-1, 0x1.59eb1dff12a81p-2, 0x1.6016613b2ca4cp-3,
-         0x1.2a97b93b590d6p-1, 0x1.cc124447d299ap-4, 0x1.cdf1b80b5fef5p-68,
-         0x1.8ed491fbaf4f6p-3)
+  # 17 significant digits give back the same doubles
+  h <- c(
+    0.60001905057847849,
+    0.33781096333829203,
+    0.17191768609844116,
+    0.58318880891286073,
+    0.11232210800259282,
+    6.1137807736448836e-21,
+    0.19474138306933469
+  )
   o <- chromy_walk_means(h, 2)
   # The fixture is the case: no increment, yet a positive chance
   expect_identical(o$increment[6], 0)

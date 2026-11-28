@@ -79,9 +79,13 @@ spread_neighbors <- function(spread, sample, k = 3L) {
   if (ncol(spread) == 0L) {
     .abort("'spread' must have at least one column", call. = FALSE)
   }
-  ok <- is.numeric(sample) && is.null(dim(sample)) && !anyNA(sample) &&
-    all(is.finite(sample)) && all(sample == floor(sample)) &&
-    all(sample >= 1 & sample <= N) && !anyDuplicated(sample)
+  ok <- is.numeric(sample) &&
+    is.null(dim(sample)) &&
+    !anyNA(sample) &&
+    all(is.finite(sample)) &&
+    all(sample == floor(sample)) &&
+    all(sample >= 1 & sample <= N) &&
+    !anyDuplicated(sample)
   if (!ok) {
     .abort(
       sprintf(

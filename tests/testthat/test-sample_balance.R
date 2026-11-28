@@ -54,8 +54,13 @@ test_that("the whole population as the sample has no discrepancy", {
   N <- 12
   spread <- cbind(runif(N), runif(N))
   aux <- cbind(a = rnorm(N), b = runif(N))
-  b <- sample_balance(rep(1, N), sample = 1:N, aux = aux, spread = spread,
-                      measure = c("local", "voronoi"))
+  b <- sample_balance(
+    rep(1, N),
+    sample = 1:N,
+    aux = aux,
+    spread = spread,
+    measure = c("local", "voronoi")
+  )
   expect_equal(b$aux$difference, c(0, 0), tolerance = 1e-12)
   expect_equal(spatial_value(b, "local"), 0, tolerance = 1e-12)
   expect_equal(spatial_value(b, "voronoi"), 0, tolerance = 1e-12)
@@ -70,12 +75,20 @@ test_that("six equally spaced units give the values computed by hand", {
   # LB = sqrt((9 / 17.5 + 9 / 17.5) / 6) = sqrt(6 / 35).
   x <- matrix(1:6)
   pik <- rep(1 / 3, 6)
-  b25 <- sample_balance(pik, sample = c(2, 5), spread = x,
-                        measure = c("local", "voronoi"))
+  b25 <- sample_balance(
+    pik,
+    sample = c(2, 5),
+    spread = x,
+    measure = c("local", "voronoi")
+  )
   expect_equal(spatial_value(b25, "local"), 0, tolerance = 1e-12)
   expect_equal(spatial_value(b25, "voronoi"), 0, tolerance = 1e-12)
-  b34 <- sample_balance(pik, sample = c(3, 4), spread = x,
-                        measure = c("local", "voronoi"))
+  b34 <- sample_balance(
+    pik,
+    sample = c(3, 4),
+    spread = x,
+    measure = c("local", "voronoi")
+  )
   expect_equal(spatial_value(b34, "local"), sqrt(6 / 35), tolerance = 1e-12)
   expect_equal(spatial_value(b34, "voronoi"), 0, tolerance = 1e-12)
 })
@@ -85,8 +98,12 @@ test_that("a tie splits a unit between two cells", {
   # distance 1 from both sample units, so each cell holds half of it.
   # Cell sums of pik are 3 + 1/2 and 2 + 1/2 units of 1/3, so
   # VO = (1/2) * ((1 - 7/6)^2 + (1 - 5/6)^2) = 1/36.
-  b <- sample_balance(rep(1 / 3, 6), sample = c(3, 5), spread = matrix(1:6),
-                      measure = "voronoi")
+  b <- sample_balance(
+    rep(1 / 3, 6),
+    sample = c(3, 5),
+    spread = matrix(1:6),
+    measure = "voronoi"
+  )
   expect_equal(spatial_value(b, "voronoi"), 1 / 36, tolerance = 1e-12)
 })
 
@@ -144,18 +161,34 @@ test_that("measures equal the definitional oracle across frames", {
           z <- runif(N, 0.5, 2)
           pik <- 9 * z / sum(z)
         }
-        if (p_kind == "zero") pik[c(1, 2)] <- 0
+        if (p_kind == "zero") {
+          pik[c(1, 2)] <- 0
+        }
         aux <- cbind(u = rnorm(N), v = rgamma(N, 2))
         s <- sort(sample(which(pik > 0), 9))
-        b <- sample_balance(pik, sample = s, aux = aux, spread = x,
-                            measure = c("local", "voronoi"))
-        expect_equal(spatial_value(b, "local"), oracle_lb(pik, x, s),
-                     tolerance = 1e-12)
-        expect_equal(spatial_value(b, "voronoi"), oracle_vo(pik, x, s),
-                     tolerance = 1e-12)
+        b <- sample_balance(
+          pik,
+          sample = s,
+          aux = aux,
+          spread = x,
+          measure = c("local", "voronoi")
+        )
+        expect_equal(
+          spatial_value(b, "local"),
+          oracle_lb(pik, x, s),
+          tolerance = 1e-12
+        )
+        expect_equal(
+          spatial_value(b, "voronoi"),
+          oracle_vo(pik, x, s),
+          tolerance = 1e-12
+        )
         counts <- tabulate(s, nbins = N)
-        expect_equal(b$aux$difference, unname(oracle_aux(pik, aux, counts)),
-                     tolerance = 1e-12)
+        expect_equal(
+          b$aux$difference,
+          unname(oracle_aux(pik, aux, counts)),
+          tolerance = 1e-12
+        )
         ties <- ties + sum(rowSums(oracle_shares(x, s) > 0) > 1)
         seen <- c(seen, paste(kind, d, p_kind))
       }
@@ -181,12 +214,22 @@ test_that("two sample units at one point share their cell", {
   s <- c(1, 2, 5, 6)
   A <- oracle_shares(x, s)
   expect_true(any(A == 0.5))
-  b <- sample_balance(pik, sample = s, spread = x,
-                      measure = c("local", "voronoi"))
-  expect_equal(spatial_value(b, "local"), oracle_lb(pik, x, s),
-               tolerance = 1e-12)
-  expect_equal(spatial_value(b, "voronoi"), oracle_vo(pik, x, s),
-               tolerance = 1e-12)
+  b <- sample_balance(
+    pik,
+    sample = s,
+    spread = x,
+    measure = c("local", "voronoi")
+  )
+  expect_equal(
+    spatial_value(b, "local"),
+    oracle_lb(pik, x, s),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    spatial_value(b, "voronoi"),
+    oracle_vo(pik, x, s),
+    tolerance = 1e-12
+  )
 })
 
 test_that("with-replacement hits enter the Hansen-Hurwitz estimate", {
@@ -216,12 +259,22 @@ test_that("values do not depend on the row order of the frame", {
   pik <- inclusion_prob(rgamma(N, 2), n = 10)
   aux <- cbind(a = rnorm(N))
   s <- sort(sample.int(N, 10, prob = pik))
-  b <- sample_balance(pik, sample = s, aux = aux, spread = x,
-                      measure = c("local", "voronoi"))
+  b <- sample_balance(
+    pik,
+    sample = s,
+    aux = aux,
+    spread = x,
+    measure = c("local", "voronoi")
+  )
   perm <- sample.int(N)
   inv <- order(perm)
-  bp <- sample_balance(pik[perm], sample = inv[s], aux = aux[perm, , drop = FALSE],
-                       spread = x[perm, ], measure = c("local", "voronoi"))
+  bp <- sample_balance(
+    pik[perm],
+    sample = inv[s],
+    aux = aux[perm, , drop = FALSE],
+    spread = x[perm, ],
+    measure = c("local", "voronoi")
+  )
   expect_equal(bp$spatial$value, b$spatial$value, tolerance = 1e-12)
   expect_equal(bp$aux$difference, b$aux$difference, tolerance = 1e-12)
 })
@@ -238,8 +291,12 @@ test_that("a common rescaling or a translation of spread changes nothing", {
   expect_equal(b2$spatial$value, b$spatial$value, tolerance = 1e-10)
   # Rescaling one column alone moves the cells, which the documentation
   # states. This frame shows it.
-  b3 <- sample_balance(pik, sample = s, spread = cbind(x[, 1], 10 * x[, 2]),
-                       measure = m)
+  b3 <- sample_balance(
+    pik,
+    sample = s,
+    spread = cbind(x[, 1], 10 * x[, 2]),
+    measure = m
+  )
   expect_false(isTRUE(all.equal(b3$spatial$value, b$spatial$value)))
 })
 
@@ -255,8 +312,13 @@ test_that("measures are nonnegative and replicates match single samples", {
   expect_true(all(b$spatial$value >= 0))
   expect_identical(b$nrep, 4L)
   for (r in 1:4) {
-    one <- sample_balance(pik, sample = s$sample[, r], aux = aux, spread = x,
-                          measure = m)
+    one <- sample_balance(
+      pik,
+      sample = s$sample[, r],
+      aux = aux,
+      spread = x,
+      measure = m
+    )
     expect_equal(b$spatial$value[b$spatial$replicate == r], one$spatial$value)
     expect_equal(b$aux$estimate[b$aux$replicate == r], one$aux$estimate)
   }
@@ -273,8 +335,12 @@ test_that("random-size replicates are read, and an empty sample gives NA", {
   expect_identical(b$nrep, 3L)
   expect_identical(nrow(b$spatial), 3L)
 
-  e <- sample_balance(rep(0.1, N), sample = list(integer(0), c(2L, 9L)),
-                      spread = x, aux = rep(1, N))
+  e <- sample_balance(
+    rep(0.1, N),
+    sample = list(integer(0), c(2L, 9L)),
+    spread = x,
+    aux = rep(1, N)
+  )
   expect_true(is.na(spatial_value(e, "local", 1L)))
   expect_false(is.na(spatial_value(e, "local", 2L)))
   expect_equal(e$aux$estimate[e$aux$replicate == 1L], 0)
@@ -312,9 +378,15 @@ test_that("print shows one replicate in full and several as a summary", {
   N <- 40
   x <- cbind(runif(N), runif(N))
   pik <- rep(0.25, N)
-  one <- sample_balance(balanced_wor(pik, spread = x, method = "lpm2"),
-                        aux = cbind(a = x[, 1]), spread = x)
-  expect_output(print(one), "Sample balance \\(N=40, 1 replicate, method lpm2\\)")
+  one <- sample_balance(
+    balanced_wor(pik, spread = x, method = "lpm2"),
+    aux = cbind(a = x[, 1]),
+    spread = x
+  )
+  expect_output(
+    print(one),
+    "Sample balance \\(N=40, 1 replicate, method lpm2\\)"
+  )
   expect_output(print(one), "Auxiliary totals")
   expect_output(print(one), "Spatial balance")
   many <- sample_balance(equal_prob_wor(N, 10, nrep = 3), spread = x)
@@ -330,24 +402,47 @@ test_that("invalid input is refused", {
   expect_error(sample_balance(pik, sample = c(1, 3)), "supply 'aux', 'spread'")
   expect_error(sample_balance(pik), "'sample' is required")
   expect_error(sample_balance("a", sample = 1), "design object or a numeric")
-  expect_error(sample_balance(pik, sample = c(1, 3), spread = matrix(1:3)),
-               "nrow")
-  expect_error(sample_balance(pik, sample = c(1, 3), aux = c(1, NA, 3, 4)),
-               "NA")
-  expect_error(sample_balance(pik, sample = c(1, 5), spread = x),
-               "between 1 and N")
-  expect_error(sample_balance(pik, sample = c(1, 1), spread = x),
-               "must not repeat")
-  expect_error(sample_balance(pik, sample = c(1.5, 2), spread = x),
-               "whole numbers")
-  expect_error(sample_balance(c(0, 0.5, 0.5, 1), sample = c(1, 2), spread = x),
-               "pik = 0")
-  expect_error(sample_balance(pik, sample = c(1, 3), spread = x,
-                              measure = "moran"), "'measure'")
-  expect_error(sample_balance(pik, sample = c(1, 3), spread = x,
-                              measure = c("local", "local")), "'measure'")
-  expect_error(sample_balance(pik, sample = c(1, 3), spread = x, foo = 1),
-               "unused argument")
+  expect_error(
+    sample_balance(pik, sample = c(1, 3), spread = matrix(1:3)),
+    "nrow"
+  )
+  expect_error(
+    sample_balance(pik, sample = c(1, 3), aux = c(1, NA, 3, 4)),
+    "NA"
+  )
+  expect_error(
+    sample_balance(pik, sample = c(1, 5), spread = x),
+    "between 1 and N"
+  )
+  expect_error(
+    sample_balance(pik, sample = c(1, 1), spread = x),
+    "must not repeat"
+  )
+  expect_error(
+    sample_balance(pik, sample = c(1.5, 2), spread = x),
+    "whole numbers"
+  )
+  expect_error(
+    sample_balance(c(0, 0.5, 0.5, 1), sample = c(1, 2), spread = x),
+    "pik = 0"
+  )
+  expect_error(
+    sample_balance(pik, sample = c(1, 3), spread = x, measure = "moran"),
+    "'measure'"
+  )
+  expect_error(
+    sample_balance(
+      pik,
+      sample = c(1, 3),
+      spread = x,
+      measure = c("local", "local")
+    ),
+    "'measure'"
+  )
+  expect_error(
+    sample_balance(pik, sample = c(1, 3), spread = x, foo = 1),
+    "unused argument"
+  )
   s <- equal_prob_wor(4, 2)
   expect_error(sample_balance(s, sample = 1:2, spread = x), "unused argument")
 })
@@ -355,10 +450,14 @@ test_that("invalid input is refused", {
 test_that("the local measure refuses constant or collinear spread", {
   pik <- rep(0.5, 6)
   x <- cbind(a = 1:6, b = 2 * (1:6))
-  expect_error(sample_balance(pik, sample = c(2, 5), spread = x),
-               "linear combinations.*'b'")
-  expect_error(sample_balance(pik, sample = c(2, 5), spread = cbind(1:6, 3)),
-               "constant")
+  expect_error(
+    sample_balance(pik, sample = c(2, 5), spread = x),
+    "linear combinations.*'b'"
+  )
+  expect_error(
+    sample_balance(pik, sample = c(2, 5), spread = cbind(1:6, 3)),
+    "constant"
+  )
   # The Voronoi measure does not need Q
   b <- sample_balance(pik, sample = c(2, 5), spread = x, measure = "voronoi")
   expect_identical(nrow(b$spatial), 1L)
@@ -367,13 +466,17 @@ test_that("the local measure refuses constant or collinear spread", {
 test_that("spread is refused for with-replacement designs", {
   hits <- expected_hits(1:6, n = 3)
   w <- unequal_prob_wr(hits, method = "multinomial")
-  expect_error(sample_balance(w, spread = matrix(1:6)),
-               "not supported for with-replacement")
+  expect_error(
+    sample_balance(w, spread = matrix(1:6)),
+    "not supported for with-replacement"
+  )
 })
 
 test_that("a hand-built design without its fields is refused", {
-  bad <- structure(list(sample = 1:2, N = 4L, method = "srs"),
-                   class = c("equal_prob", "wor", "sondage_sample"))
+  bad <- structure(
+    list(sample = 1:2, N = 4L, method = "srs"),
+    class = c("equal_prob", "wor", "sondage_sample")
+  )
   expect_error(sample_balance(bad, aux = 1:4), "no '\\$pik' element")
 })
 
@@ -390,20 +493,33 @@ test_that("sample_balance refuses an invalid with-replacement design", {
 
   zero <- s
   zero$prob[s$sample[1]] <- 0
-  expect_error(sample_balance(zero, aux = 1:4),
-               "a unit with expected hits = 0", class = "sondage_error")
-  for (bad in list(c(NA, 0.5, 0.25, 0.25), c(-0.1, 0.6, 0.25, 0.25),
-                   c(Inf, 0, 0, 0), letters[1:4])) {
+  expect_error(
+    sample_balance(zero, aux = 1:4),
+    "a unit with expected hits = 0",
+    class = "sondage_error"
+  )
+  for (bad in list(
+    c(NA, 0.5, 0.25, 0.25),
+    c(-0.1, 0.6, 0.25, 0.25),
+    c(Inf, 0, 0, 0),
+    letters[1:4]
+  )) {
     p <- s
     p$prob <- bad
-    expect_error(sample_balance(p, aux = 1:4), "'\\$prob' must hold",
-                 class = "sondage_error")
+    expect_error(
+      sample_balance(p, aux = 1:4),
+      "'\\$prob' must hold",
+      class = "sondage_error"
+    )
   }
   for (bad in list(0, -1, NA_real_, Inf, c(1, 2), "3")) {
     p <- s
     p$n <- bad
-    expect_error(sample_balance(p, aux = 1:4), "'\\$n' must be",
-                 class = "sondage_error")
+    expect_error(
+      sample_balance(p, aux = 1:4),
+      "'\\$n' must be",
+      class = "sondage_error"
+    )
   }
   # A unit of probability 0 with no hit is no obstacle
   p <- unequal_prob_wr(c(0, 1, 0.5, 0.5), method = "systematic_mr")

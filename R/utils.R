@@ -28,7 +28,9 @@
     class = c(class, "sondage_error", "sondage_condition"),
     call = NULL
   )
-  for (nm in names(data)) cnd[[nm]] <- data[[nm]]
+  for (nm in names(data)) {
+    cnd[[nm]] <- data[[nm]]
+  }
   base::stop(cnd)
 }
 
@@ -39,7 +41,9 @@
     class = c(class, "sondage_warning", "sondage_condition"),
     call = NULL
   )
-  for (nm in names(data)) cnd[[nm]] <- data[[nm]]
+  for (nm in names(data)) {
+    cnd[[nm]] <- data[[nm]]
+  }
   base::warning(cnd)
 }
 
@@ -57,16 +61,25 @@
 #' @noRd
 .check_numeric_vector <- function(x, name) {
   if (!is.numeric(x) || !is.null(dim(x))) {
-    .abort(sprintf("'%s' must be a numeric vector", name), class = .input_class(name),
-      call. = FALSE)
+    .abort(
+      sprintf("'%s' must be a numeric vector", name),
+      class = .input_class(name),
+      call. = FALSE
+    )
   }
   if (length(x) == 0L) {
-    .abort(sprintf("'%s' vector is empty", name), class = .input_class(name),
-      call. = FALSE)
+    .abort(
+      sprintf("'%s' vector is empty", name),
+      class = .input_class(name),
+      call. = FALSE
+    )
   }
   if (anyNA(x)) {
-    .abort(sprintf("there are missing values in '%s'", name), class = .input_class(name),
-      call. = FALSE)
+    .abort(
+      sprintf("there are missing values in '%s'", name),
+      class = .input_class(name),
+      call. = FALSE
+    )
   }
   invisible(TRUE)
 }
@@ -128,16 +141,25 @@
 ) {
   .check_numeric_vector(pik, "pik")
   if (any(pik < 0 | pik > 1)) {
-    .abort("inclusion probabilities must be between 0 and 1", class = "sondage_error_invalid_pik",
-      call. = FALSE)
+    .abort(
+      "inclusion probabilities must be between 0 and 1",
+      class = "sondage_error_invalid_pik",
+      call. = FALSE
+    )
   }
   if (!allow_zero && any(pik == 0)) {
-    .abort("'pik' values of exactly 0 are not allowed", class = "sondage_error_invalid_pik",
-      call. = FALSE)
+    .abort(
+      "'pik' values of exactly 0 are not allowed",
+      class = "sondage_error_invalid_pik",
+      call. = FALSE
+    )
   }
   if (!allow_one && any(pik == 1)) {
-    .abort("'pik' values of exactly 1 are not allowed", class = "sondage_error_invalid_pik",
-      call. = FALSE)
+    .abort(
+      "'pik' values of exactly 1 are not allowed",
+      class = "sondage_error_invalid_pik",
+      call. = FALSE
+    )
   }
   if (fixed_size) {
     .check_whole_sum(pik, "pik", tol = tol)
@@ -168,8 +190,10 @@
   # Finite values can sum to Inf
   if (!is.finite(s)) {
     .abort(
-      sprintf("sum(%s) is not finite: the values exceed the range of a double",
-              name),
+      sprintf(
+        "sum(%s) is not finite: the values exceed the range of a double",
+        name
+      ),
       class = .input_class(name),
       call. = FALSE
     )
@@ -183,7 +207,11 @@
       # 1.999999998 printed as 2
       sprintf(
         "sum(%s) = %.15g is not close to an integer (%.2g from %.0f, tolerance %.2g)",
-        name, s, abs(s - round(s)), round(s), tol
+        name,
+        s,
+        abs(s - round(s)),
+        round(s),
+        tol
       ),
       class = .input_class(name),
       call. = FALSE
@@ -272,8 +300,10 @@
         call. = FALSE
       )
     }
-    .abort(sprintf("'%s' must be a non-empty character string", arg),
-           call. = FALSE)
+    .abort(
+      sprintf("'%s' must be a non-empty character string", arg),
+      call. = FALSE
+    )
   }
   name
 }
@@ -303,7 +333,9 @@
               "Abbreviations are deprecated and will be refused in a future ",
               "version. Write the full name."
             ),
-            name, x, choices[[match]]
+            name,
+            x,
+            choices[[match]]
           ),
           class = "sondage_warning_partial_match",
           data = list(argument = name, value = x, match = choices[[match]]),
@@ -357,8 +389,12 @@
 #'
 #' @keywords internal
 #' @noRd
-.check_number <- function(x, name, integer = FALSE,
-                          tol = sqrt(.Machine$double.eps)) {
+.check_number <- function(
+  x,
+  name,
+  integer = FALSE,
+  tol = sqrt(.Machine$double.eps)
+) {
   if (length(x) != 1L || !is.null(dim(x))) {
     .abort(sprintf("'%s' must be a single numeric value", name), call. = FALSE)
   }
@@ -381,7 +417,10 @@
     .abort(
       sprintf(
         "%s (%.15g) is not close to an integer (%.2g from %.0f)",
-        name, x, abs(x - r), r
+        name,
+        x,
+        abs(x - r),
+        r
       ),
       call. = FALSE
     )
@@ -410,9 +449,13 @@
 #' @keywords internal
 #' @noRd
 .check_design_units <- function(idx, N) {
-  ok <- is.numeric(idx) && is.null(dim(idx)) && !anyNA(idx) &&
-    all(is.finite(idx)) && all(idx == floor(idx)) &&
-    all(idx >= 1 & idx <= N) && !anyDuplicated(idx)
+  ok <- is.numeric(idx) &&
+    is.null(dim(idx)) &&
+    !anyNA(idx) &&
+    all(is.finite(idx)) &&
+    all(idx == floor(idx)) &&
+    all(idx >= 1 & idx <= N) &&
+    !anyDuplicated(idx)
   if (!ok) {
     .abort(
       sprintf(
@@ -590,16 +633,25 @@
 .check_hits <- function(hits) {
   .check_numeric_vector(hits, "hits")
   if (any(!is.finite(hits))) {
-    .abort("'hits' values must be finite (no Inf or NaN)", class = "sondage_error_invalid_hits",
-      call. = FALSE)
+    .abort(
+      "'hits' values must be finite (no Inf or NaN)",
+      class = "sondage_error_invalid_hits",
+      call. = FALSE
+    )
   }
   if (any(hits < 0)) {
-    .abort("'hits' values must be non-negative", class = "sondage_error_invalid_hits",
-      call. = FALSE)
+    .abort(
+      "'hits' values must be non-negative",
+      class = "sondage_error_invalid_hits",
+      call. = FALSE
+    )
   }
   if (sum(hits) == 0) {
-    .abort("sum of 'hits' must be positive", class = "sondage_error_invalid_hits",
-      call. = FALSE)
+    .abort(
+      "sum of 'hits' must be positive",
+      class = "sondage_error_invalid_hits",
+      call. = FALSE
+    )
   }
   .check_whole_sum(hits, "hits")
 }

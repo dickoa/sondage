@@ -11,7 +11,9 @@ off_diag <- function(J) J[upper.tri(J)]
 inclusion_matrix <- function(sample, N) {
   draws <- if (is.list(sample)) sample else split(sample, col(sample))
   I <- matrix(0, N, length(draws))
-  for (r in seq_along(draws)) I[draws[[r]], r] <- 1
+  for (r in seq_along(draws)) {
+    I[draws[[r]], r] <- 1
+  }
   I
 }
 
@@ -55,8 +57,11 @@ test_that("every built-in declares its design class and joint quantities", {
   )
   expected <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
   names(expected) <- c(
-    "dispatcher", "method", "variance_family",
-    "joint_probabilities", "joint_zeros"
+    "dispatcher",
+    "method",
+    "variance_family",
+    "joint_probabilities",
+    "joint_zeros"
   )
   # The table covers every built-in, so a new one without a row fails
   builtins <- unlist(lapply(
@@ -64,17 +69,20 @@ test_that("every built-in declares its design class and joint quantities", {
     function(d) paste(d, names(sondage:::.dispatcher_specs[[d]]))
   ))
   expect_setequal(paste(expected$dispatcher, expected$method), builtins)
-  reported <- do.call(rbind, lapply(seq_len(nrow(expected)), function(i) {
-    spec <- method_spec(expected$method[[i]], expected$dispatcher[[i]])
-    data.frame(
-      dispatcher = spec$dispatcher,
-      method = expected$method[[i]],
-      variance_family = spec$variance_family,
-      joint_probabilities = spec$joint_probabilities,
-      joint_zeros = spec$joint_zeros,
-      stringsAsFactors = FALSE
-    )
-  }))
+  reported <- do.call(
+    rbind,
+    lapply(seq_len(nrow(expected)), function(i) {
+      spec <- method_spec(expected$method[[i]], expected$dispatcher[[i]])
+      data.frame(
+        dispatcher = spec$dispatcher,
+        method = expected$method[[i]],
+        variance_family = spec$variance_family,
+        joint_probabilities = spec$joint_probabilities,
+        joint_zeros = spec$joint_zeros,
+        stringsAsFactors = FALSE
+      )
+    })
+  )
   expect_identical(reported, expected)
 })
 
@@ -137,8 +145,11 @@ test_that("each type admits only the families that can describe it", {
         for (aux in aux_set) {
           for (spread in aux_set) {
             cases[[length(cases) + 1L]] <- list(
-              type = type, family = family, fixed = fixed,
-              aux = aux, spread = spread
+              type = type,
+              family = family,
+              fixed = fixed,
+              aux = aux,
+              spread = spread
             )
           }
         }
@@ -150,19 +161,30 @@ test_that("each type admits only the families that can describe it", {
   accepted <- 0L
   for (cs in cases) {
     label <- paste(
-      cs$type, format(cs$family), cs$fixed, format(cs$aux), format(cs$spread)
+      cs$type,
+      format(cs$family),
+      cs$fixed,
+      format(cs$aux),
+      format(cs$spread)
     )
     expected <- accepts(cs$type, cs$family, cs$fixed, cs$aux, cs$spread)
     args <- list(
-      "vd_case", type = cs$type, sample_fn = function(...) 1L,
-      fixed_size = cs$fixed, variance_family = cs$family,
-      supports_aux = cs$aux, supports_spread = cs$spread
+      "vd_case",
+      type = cs$type,
+      sample_fn = function(...) 1L,
+      fixed_size = cs$fixed,
+      variance_family = cs$family,
+      supports_aux = cs$aux,
+      supports_spread = cs$spread
     )
     res <- tryCatch(do.call(register_method, args), error = function(e) e)
     if (expected) {
       expect_null(res, label = label)
-      expect_identical(method_spec("vd_case")$variance_family, cs$family,
-                       label = label)
+      expect_identical(
+        method_spec("vd_case")$variance_family,
+        cs$family,
+        label = label
+      )
       unregister_method("vd_case")
       accepted <- accepted + 1L
     } else {
@@ -203,20 +225,35 @@ test_that("joint_probabilities follows joint_fn", {
   expect_null(spec$joint_probabilities)
   for (v in c("exact", "approximate", "simulated")) {
     nm <- paste0("vd_", v)
-    register_method(nm, "wor", sample_fn, joint_fn = joint_fn,
-                    joint_probabilities = v)
+    register_method(
+      nm,
+      "wor",
+      sample_fn,
+      joint_fn = joint_fn,
+      joint_probabilities = v
+    )
     expect_identical(method_spec(nm)$joint_probabilities, v)
   }
   expect_error(
-    register_method("vd_e", "wor", sample_fn, joint_fn = joint_fn,
-                    joint_probabilities = "none"),
+    register_method(
+      "vd_e",
+      "wor",
+      sample_fn,
+      joint_fn = joint_fn,
+      joint_probabilities = "none"
+    ),
     "declares no joint quantities"
   )
   # Declarations are exact strings, without partial matching
   for (bad in list("exa", "maybe", 1, NA_character_, c("exact", "none"))) {
     expect_error(
-      register_method("vd_f", "wor", sample_fn, joint_fn = joint_fn,
-                      joint_probabilities = bad),
+      register_method(
+        "vd_f",
+        "wor",
+        sample_fn,
+        joint_fn = joint_fn,
+        joint_probabilities = bad
+      ),
       "'joint_probabilities' must be NULL or one of"
     )
   }
@@ -254,12 +291,24 @@ test_that("the new arguments come after the existing ones", {
   args <- names(formals(register_method))
   expect_identical(
     args[seq_len(length(args) - 2L)],
-    c("name", "type", "sample_fn", "joint_fn", "fixed_size",
-      "variance_family", "supports_prn", "supports_aux", "supports_strata",
-      "supports_spread", "probabilities")
+    c(
+      "name",
+      "type",
+      "sample_fn",
+      "joint_fn",
+      "fixed_size",
+      "variance_family",
+      "supports_prn",
+      "supports_aux",
+      "supports_strata",
+      "supports_spread",
+      "probabilities"
+    )
   )
-  expect_identical(utils::tail(args, 2L),
-                   c("joint_probabilities", "joint_zeros"))
+  expect_identical(
+    utils::tail(args, 2L),
+    c("joint_probabilities", "joint_zeros")
+  )
 })
 
 ## Zero joint quantities
@@ -296,13 +345,22 @@ joint_of <- function(s) {
 
 test_that("methods declaring no zeros have none beyond the forced ones", {
   none <- declared("joint_zeros", "none")
-  expect_setequal(none, c(
-    "equal_prob_wor srs", "equal_prob_wor bernoulli", "equal_prob_wr srs",
-    "unequal_prob_wor cps", "unequal_prob_wor sampford",
-    "unequal_prob_wor brewer", "unequal_prob_wor poisson",
-    "unequal_prob_wor sps", "unequal_prob_wor pareto",
-    "unequal_prob_wr multinomial", "unequal_prob_wr chromy"
-  ))
+  expect_setequal(
+    none,
+    c(
+      "equal_prob_wor srs",
+      "equal_prob_wor bernoulli",
+      "equal_prob_wr srs",
+      "unequal_prob_wor cps",
+      "unequal_prob_wor sampford",
+      "unequal_prob_wor brewer",
+      "unequal_prob_wor poisson",
+      "unequal_prob_wor sps",
+      "unequal_prob_wor pareto",
+      "unequal_prob_wr multinomial",
+      "unequal_prob_wr chromy"
+    )
+  )
   set.seed(20261126)
   checked <- setNames(integer(length(none)), none)
   for (r in 1:150) {
@@ -311,12 +369,16 @@ test_that("methods declaring no zeros have none beyond the forced ones", {
     pik <- inclusion_prob(rexp(N), n = n)
     random <- pik < 1
     # At least two places left for the units below certainty
-    if (n - sum(!random) < 2L || sum(random) < 3L) next
+    if (n - sum(!random) < 2L || sum(random) < 3L) {
+      next
+    }
     for (key in none) {
       p <- if (startsWith(key, "equal_prob")) rep(n / N, N) else pik
       keep <- if (startsWith(key, "equal_prob")) rep(TRUE, N) else random
       s <- tryCatch(draw_once(key, p), error = function(e) NULL)
-      if (is.null(s)) next
+      if (is.null(s)) {
+        next
+      }
       J <- suppressWarnings(joint_of(s))[keep, keep]
       expect_true(all(off_diag(J) > 0), info = key)
       checked[[key]] <- checked[[key]] + 1L
@@ -330,14 +392,20 @@ test_that("zeros forced by the sample size are present in every design", {
   # So the size qualifier of joint_zeros is needed
   pik1 <- inclusion_prob(1:5, n = 1)
   for (m in c("cps", "brewer", "sps", "pareto")) {
-    J <- suppressWarnings(joint_inclusion_prob(unequal_prob_wor(pik1, method = m)))
+    J <- suppressWarnings(joint_inclusion_prob(unequal_prob_wor(
+      pik1,
+      method = m
+    )))
     expect_true(all(off_diag(J) == 0), info = m)
   }
   expect_true(all(off_diag(joint_inclusion_prob(equal_prob_wor(5, 1))) == 0))
   # One place left after two certainty units: units 3 to 5 exclude each other
   pik <- c(1, 1, 0.5, 0.25, 0.25)
   for (m in c("cps", "brewer")) {
-    J <- suppressWarnings(joint_inclusion_prob(unequal_prob_wor(pik, method = m)))
+    J <- suppressWarnings(joint_inclusion_prob(unequal_prob_wor(
+      pik,
+      method = m
+    )))
     expect_true(all(off_diag(J[3:5, 3:5]) == 0), info = m)
   }
 })
@@ -360,16 +428,26 @@ test_that("high-entropy designs co-select every pair of a skewed frame", {
 
 test_that("methods declaring possible zeros have one on a constructed frame", {
   possible <- declared("joint_zeros", "possible")
-  expect_setequal(possible, c(
-    "equal_prob_wor systematic", "unequal_prob_wor systematic",
-    "unequal_prob_wr systematic_mr"
-  ))
+  expect_setequal(
+    possible,
+    c(
+      "equal_prob_wor systematic",
+      "unequal_prob_wor systematic",
+      "unequal_prob_wr systematic_mr"
+    )
+  )
   # Four units of 0.5 and two places: no zero is forced by the size
   J <- joint_inclusion_prob(equal_prob_wor(4, 2, method = "systematic"))
   expect_identical(J[1, 2], 0)
-  J <- joint_inclusion_prob(unequal_prob_wor(rep(0.5, 4), method = "systematic"))
+  J <- joint_inclusion_prob(unequal_prob_wor(
+    rep(0.5, 4),
+    method = "systematic"
+  ))
   expect_identical(J[1, 2], 0)
-  J <- joint_expected_hits(unequal_prob_wr(rep(0.5, 4), method = "systematic_mr"))
+  J <- joint_expected_hits(unequal_prob_wr(
+    rep(0.5, 4),
+    method = "systematic_mr"
+  ))
   expect_identical(J[1, 2], 0)
 })
 
@@ -378,14 +456,22 @@ test_that("methods declaring possible zeros have one on a constructed frame", {
 test_that("joint quantities declared exact match draw frequencies", {
   skip_on_cran()
   exact <- declared("joint_probabilities", "exact")
-  expect_setequal(exact, c(
-    "equal_prob_wor srs", "equal_prob_wor systematic",
-    "equal_prob_wor bernoulli", "equal_prob_wr srs",
-    "unequal_prob_wor cps", "unequal_prob_wor sampford",
-    "unequal_prob_wor systematic", "unequal_prob_wor poisson",
-    "unequal_prob_wr multinomial", "unequal_prob_wr systematic_mr",
-    "unequal_prob_wr chromy"
-  ))
+  expect_setequal(
+    exact,
+    c(
+      "equal_prob_wor srs",
+      "equal_prob_wor systematic",
+      "equal_prob_wor bernoulli",
+      "equal_prob_wr srs",
+      "unequal_prob_wor cps",
+      "unequal_prob_wor sampford",
+      "unequal_prob_wor systematic",
+      "unequal_prob_wor poisson",
+      "unequal_prob_wr multinomial",
+      "unequal_prob_wr systematic_mr",
+      "unequal_prob_wr chromy"
+    )
+  )
   # The draws do not go through the joint code, so they are an
   # independent oracle for it
   R <- 40000L

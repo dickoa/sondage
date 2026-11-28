@@ -24,9 +24,11 @@ int_overlaps <- function(f, D) {
   hi <- cumsum(f)
   lo <- hi - f
   O <- matrix(0, N, N)
-  for (i in seq_len(N)) for (j in seq_len(N)) {
-    if (i != j && f[i] > 0 && f[j] > 0) {
-      O[i, j] <- int_circ_overlap(lo[i], hi[i], lo[j], hi[j], D)
+  for (i in seq_len(N)) {
+    for (j in seq_len(N)) {
+      if (i != j && f[i] > 0 && f[j] > 0) {
+        O[i, j] <- int_circ_overlap(lo[i], hi[i], lo[j], hi[j], D)
+      }
     }
   }
   O
@@ -89,8 +91,11 @@ test_that("pairs never drawn together are exactly 0, full and sampled-only", {
     Js <- joint_inclusion_prob(p, method = "systematic", sample = r)
     expect_true(all(Js[zero[r, r]] == 0), info = nm)
     expect_equal(unname(Js), unname(O[r, r]), tolerance = 1e-12, info = nm)
-    if (any(zero & row(O) != col(O) & !(row(O) %in% c(1, N) &
-                                          col(O) %in% c(1, N)))) {
+    if (
+      any(
+        zero & row(O) != col(O) & !(row(O) %in% c(1, N) & col(O) %in% c(1, N))
+      )
+    ) {
       interior <- TRUE
     }
     checked <- c(checked, nm)
@@ -171,8 +176,11 @@ dyadic_frames <- function() {
     d <- 2^-k
     ## arcs 1 and 4 overlap by d, around one turn of the circle
     fr[[sprintf("five_%d", k)]] <-
-      list(p = c(0.375, 0.625 - d, 0.375, 0.375, 0.25 + d), pair = c(1L, 4L),
-           value = d)
+      list(
+        p = c(0.375, 0.625 - d, 0.375, 0.375, 0.25 + d),
+        pair = c(1L, 4L),
+        value = d
+      )
     ## the pair with the last unit, whose arc end is pinned
     fr[[sprintf("four_%d", k)]] <-
       list(p = c(0.5, 0.5 - d, 0.5, 0.5 + d), pair = c(1L, 4L), value = d)
@@ -191,11 +199,17 @@ test_that("a true overlap above the rounding of its span is kept", {
     j <- f$pair[2]
     got <- c(
       wor = joint_inclusion_prob(p, method = "systematic")[i, j],
-      wor_sub = joint_inclusion_prob(p, method = "systematic",
-                                     sample = c(j, i))[1, 2],
+      wor_sub = joint_inclusion_prob(
+        p,
+        method = "systematic",
+        sample = c(j, i)
+      )[1, 2],
       mr = joint_expected_hits(p, method = "systematic_mr")[i, j],
-      mr_sub = joint_expected_hits(p, method = "systematic_mr",
-                                   sample = c(j, i))[1, 2]
+      mr_sub = joint_expected_hits(
+        p,
+        method = "systematic_mr",
+        sample = c(j, i)
+      )[1, 2]
     )
     for (route in names(got)) {
       expect_identical(got[[route]], f$value, label = paste(nm, route))
@@ -204,8 +218,11 @@ test_that("a true overlap above the rounding of its span is kept", {
   }
   expect_setequal(
     seen,
-    as.vector(outer(names(dyadic_frames()),
-                    c("wor", "wor_sub", "mr", "mr_sub"), paste))
+    as.vector(outer(
+      names(dyadic_frames()),
+      c("wor", "wor_sub", "mr", "mr_sub"),
+      paste
+    ))
   )
 })
 
@@ -229,8 +246,10 @@ test_that("a true overlap within the allowance is returned as 0", {
     p <- c(0.375, 0.625 - d, 0.375, 0.375, 0.25 + d)
     expect_identical(sum(p), 2)
     expect_identical((0.625 - d) + d, 0.625)
-    c(wor = joint_inclusion_prob(p, method = "systematic")[1, 4],
-      mr = joint_expected_hits(p, method = "systematic_mr")[1, 4])
+    c(
+      wor = joint_inclusion_prob(p, method = "systematic")[1, 4],
+      mr = joint_expected_hits(p, method = "systematic_mr")[1, 4]
+    )
   }
   expect_lt(2^-53, 0.5 * 1.75 * .Machine$double.eps)
   expect_gt(2^-52, 0.5 * 1.75 * .Machine$double.eps)
@@ -250,10 +269,17 @@ near_allowance_frames <- function() {
     cover = list(a = rep(c(1, 2, 1), length.out = 11), D = 3, delta = 0),
     exact_5 = list(a = c(1, 8, 11, 12, 8), D = 20, delta = 0),
     exact_9 = list(a = c(10, 11, 2, 2, 1, 2, 11, 2, 19), D = 20, delta = 0),
-    exact_12 = list(a = c(2, 2, 1, 2, 2, 2, 2, 2, 1, 2, 2, 1), D = 3,
-                    delta = 0),
+    exact_12 = list(
+      a = c(2, 2, 1, 2, 2, 2, 2, 2, 1, 2, 2, 1),
+      D = 3,
+      delta = 0
+    ),
     scaled_8 = list(a = c(6, 5, 5, 2, 4, 5, 4, 4), D = 7, delta = -3e-11 / 13),
-    scaled_9 = list(a = c(2, 3, 2, 1, 5, 2, 3, 4, 6), D = 7, delta = -3e-11 / 13)
+    scaled_9 = list(
+      a = c(2, 3, 2, 1, 5, 2, 3, 4, 6),
+      D = 7,
+      delta = -3e-11 / 13
+    )
   )
 }
 
@@ -294,7 +320,8 @@ test_that("systematic_mr zeros next to its allowance stay 0", {
     fr <- frames[[nm]]
     O <- oracle_mr(fr$e, fr$D)
     w0 <- fr$e < fr$D
-    zero <- int_overlaps(fr$e %% fr$D, fr$D) == 0 & row(O) != col(O) &
+    zero <- int_overlaps(fr$e %% fr$D, fr$D) == 0 &
+      row(O) != col(O) &
       outer(w0, w0, "&")
     expect_true(any(zero), label = nm)
     J <- joint_expected_hits(fr$e / fr$D, method = "systematic_mr")
@@ -327,7 +354,8 @@ test_that("a tiny arc across a whole number keeps its length", {
     d <- 2^-k
     p <- c(0.5, 0.5 - d, 2 * d, 0.5, 0.5 - d)
     expect_identical(
-      joint_expected_hits(p, method = "systematic_mr")[3, 3], 2 * d,
+      joint_expected_hits(p, method = "systematic_mr")[3, 3],
+      2 * d,
       label = sprintf("k = %d", k)
     )
   }

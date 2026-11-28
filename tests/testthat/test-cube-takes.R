@@ -5,8 +5,7 @@
 # these tests lift the bound to reach it through the real pipeline.
 
 lift_eps_bound <- function(env = parent.frame()) {
-  local_mocked_bindings(.walk_eps_max = 0.49, .package = "sondage",
-                        .env = env)
+  local_mocked_bindings(.walk_eps_max = 0.49, .package = "sondage", .env = env)
 }
 
 ## Frames
@@ -29,7 +28,7 @@ takes_hold <- function(counts, n, strata = NULL, take = NULL) {
   counts <- as.matrix(counts)
   all(colSums(counts) == n) &&
     (is.null(strata) ||
-       all(apply(counts, 2, function(x) all(tapply(x, strata, sum) == take))))
+      all(apply(counts, 2, function(x) all(tapply(x, strata, sum) == take))))
 }
 wor_counts <- function(s, N) {
   apply(as.matrix(s$sample), 2, tabulate, nbins = N)
@@ -58,12 +57,20 @@ test_that("no cube path returns a draw that misses its takes", {
     for (nrep in c(1L, 3L)) {
       for (i in 1:150) {
         set.seed(i)
-        s <- tryCatch(paths[[nm]](nrep),
-                      sondage_error_invalid_sample = function(e) e)
+        s <- tryCatch(
+          paths[[nm]](nrep),
+          sondage_error_invalid_sample = function(e) e
+        )
         if (inherits(s, "condition")) {
           expect_identical(s$method, "cube")
-          expect_identical(s$expected, if (is.null(s$strata)) 4L else
-                             rep(2L, length(s$strata)))
+          expect_identical(
+            s$expected,
+            if (is.null(s$strata)) {
+              4L
+            } else {
+              rep(2L, length(s$strata))
+            }
+          )
           refused <- refused + 1L
           next
         }
@@ -89,8 +96,10 @@ test_that("the reviewer's draw is refused with its realized total", {
   lift_eps_bound()
   # Before the check this returned fixed_size = TRUE, n = 4 and 5 hits
   set.seed(26)
-  e <- tryCatch(balanced_wr(h8, x8, strata = st2, eps = 0.1),
-                error = function(e) e)
+  e <- tryCatch(
+    balanced_wr(h8, x8, strata = st2, eps = 0.1),
+    error = function(e) e
+  )
   expect_s3_class(e, "sondage_error_invalid_sample")
   expect_identical(e$replicate, NA_integer_)
   expect_identical(e$expected, 4L)
@@ -103,8 +112,10 @@ test_that("a stratum missing its take with the total right is refused", {
   lift_eps_bound()
   # Seed 189: strata 2 and 3 receive 2 and 4 units, the total stays 9
   set.seed(189)
-  e <- tryCatch(balanced_wor(pik3, x3, strata = st3, eps = 0.2),
-                error = function(e) e)
+  e <- tryCatch(
+    balanced_wor(pik3, x3, strata = st3, eps = 0.2),
+    error = function(e) e
+  )
   expect_s3_class(e, "sondage_error_invalid_sample")
   expect_identical(e$strata, c("2", "3"))
   expect_identical(e$expected, c(3L, 3L))
@@ -114,8 +125,10 @@ test_that("a stratum missing its take with the total right is refused", {
   found <- FALSE
   for (i in 1:400) {
     set.seed(i)
-    e <- tryCatch(balanced_wor(pik3, x3, strata = st3, eps = 0.2, nrep = 2),
-                  sondage_error_invalid_sample = function(e) e)
+    e <- tryCatch(
+      balanced_wor(pik3, x3, strata = st3, eps = 0.2, nrep = 2),
+      sondage_error_invalid_sample = function(e) e
+    )
     if (inherits(e, "condition") && !is.null(e$strata)) {
       found <- TRUE
       expect_true(e$replicate %in% 1:2)
@@ -130,8 +143,10 @@ test_that("a batch of the wrong size names its replicate", {
   found <- FALSE
   for (i in 1:50) {
     set.seed(i)
-    e <- tryCatch(balanced_wor(h8, x8, eps = 0.1, nrep = 5),
-                  sondage_error_invalid_sample = function(e) e)
+    e <- tryCatch(
+      balanced_wor(h8, x8, eps = 0.1, nrep = 5),
+      sondage_error_invalid_sample = function(e) e
+    )
     if (inherits(e, "condition")) {
       found <- TRUE
       expect_true(e$replicate %in% 1:5)

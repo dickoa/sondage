@@ -84,20 +84,26 @@ test_that("brewer works with larger populations", {
 })
 
 test_that("brewer rejects invalid input", {
-  expect_error(unequal_prob_wor(c(0.5, NA, 0.5), method = "brewer"),
-               "missing values")
+  expect_error(
+    unequal_prob_wor(c(0.5, NA, 0.5), method = "brewer"),
+    "missing values"
+  )
   expect_error(unequal_prob_wor(c("a", "b"), method = "brewer"), "numeric")
   expect_error(unequal_prob_wor(numeric(0), method = "brewer"), "empty")
 })
 
 test_that("brewer rejects non-integer sum(pik)", {
-  expect_error(unequal_prob_wor(c(0.49, 0.49, 0.49), method = "brewer"),
-               "not close to an integer")
+  expect_error(
+    unequal_prob_wor(c(0.49, 0.49, 0.49), method = "brewer"),
+    "not close to an integer"
+  )
 })
 
 test_that("brewer rejects slightly non-integer sum(pik)", {
-  expect_error(unequal_prob_wor(c(0.501, 0.25, 0.25), method = "brewer"),
-               "not close to an integer")
+  expect_error(
+    unequal_prob_wor(c(0.501, 0.25, 0.25), method = "brewer"),
+    "not close to an integer"
+  )
 })
 
 test_that("brewer silently accepts integer sum(pik)", {
@@ -156,8 +162,7 @@ test_that("the last draw is proportional to pik when the sum lost a unit", {
     set.seed(20)
     s <- unequal_prob_wor(p, method = "brewer", nrep = 2000)
     expect_false(any(s$sample %in% small), label = nm)
-    expect_true(all(colSums(s$sample <= 3L) == 3L - (nm == "two")),
-                label = nm)
+    expect_true(all(colSums(s$sample <= 3L) == 3L - (nm == "two")), label = nm)
     seen <- c(seen, nm)
   }
   expect_setequal(seen, names(frames))

@@ -190,8 +190,13 @@ sample_balance.wr <- function(
   n <- .balance_design_field(x, "n")
   hits <- .balance_design_field(x, "hits")
   # The design is checked as sample_balance.wor() checks pik
-  if (!is.numeric(prob) || !is.null(dim(prob)) || anyNA(prob) ||
-        any(!is.finite(prob)) || any(prob < 0)) {
+  if (
+    !is.numeric(prob) ||
+      !is.null(dim(prob)) ||
+      anyNA(prob) ||
+      any(!is.finite(prob)) ||
+      any(prob < 0)
+  ) {
     .abort(
       "the design's '$prob' must hold finite, non-negative draw ",
       "probabilities",
@@ -199,14 +204,12 @@ sample_balance.wr <- function(
     )
   }
   if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n <= 0) {
-    .abort("the design's '$n' must be a single positive number",
-           call. = FALSE)
+    .abort("the design's '$n' must be a single positive number", call. = FALSE)
   }
   draws <- .balance_draws_wr(hits, length(prob))
   for (d in draws) {
     if (any(prob[d$idx] <= 0)) {
-      .abort("the sample contains a unit with expected hits = 0",
-             call. = FALSE)
+      .abort("the sample contains a unit with expected hits = 0", call. = FALSE)
     }
   }
   .sample_balance(n * prob, draws, aux, NULL, measure, .balance_method(x))
@@ -323,8 +326,9 @@ print.sondage_balance <- function(x, digits = 4, ...) {
   lapply(reps, function(s) {
     # is.finite() before as.integer(): Inf passed the whole-number test,
     # then became NA with a coercion warning and a raw error
-    if (length(s) && (!is.numeric(s) || any(!is.finite(s)) ||
-                      any(s != round(s)))) {
+    if (
+      length(s) && (!is.numeric(s) || any(!is.finite(s)) || any(s != round(s)))
+    ) {
       .abort("sample indices must be whole numbers", call. = FALSE)
     }
     s <- as.integer(s)
@@ -489,8 +493,11 @@ print.sondage_balance <- function(x, digits = 4, ...) {
     est = est,
     total = total,
     difference = difference,
-    relative = ifelse(rep(scale, times = ncol(est)) > 0,
-                      as.vector(difference) / scale, NA_real_)
+    relative = ifelse(
+      rep(scale, times = ncol(est)) > 0,
+      as.vector(difference) / scale,
+      NA_real_
+    )
   )
 }
 
@@ -554,8 +561,7 @@ print.sondage_balance <- function(x, digits = 4, ...) {
       relative[j, r] <- diff_s / .pow2(sc_s, a - S)
     }
   }
-  list(est = est, total = total, difference = difference,
-       relative = relative)
+  list(est = est, total = total, difference = difference, relative = relative)
 }
 
 #' @noRd
@@ -613,7 +619,9 @@ print.sondage_balance <- function(x, digits = 4, ...) {
   values <- matrix(NA_real_, length(measure), R)
   for (r in seq_len(R)) {
     idx <- draws[[r]]$idx
-    if (length(idx) == 0L) next
+    if (length(idx) == 0L) {
+      next
+    }
     cells <- .Call(C_balance_cells, spread, as.double(mu), idx, X)
     for (k in seq_along(measure)) {
       values[k, r] <- if (measure[[k]] == "voronoi") {

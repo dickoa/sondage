@@ -17,25 +17,35 @@ cps_law_inclusion <- function(d) {
   # In the complement, the unit is drawn when the working sample leaves
   # it out: summed directly, since 1 - inc keeps no digit of a value
   # near 2^-52 where sum() accumulates in 64 bits (arm64)
-  vapply(seq_len(N), function(i) {
-    has <- colSums(S == i) > 0
-    sum(pr[if (d$use_complement == 1L) !has else has])
-  }, 1)
+  vapply(
+    seq_len(N),
+    function(i) {
+      has <- colSums(S == i) > 0
+      sum(pr[if (d$use_complement == 1L) !has else has])
+    },
+    1
+  )
 }
 
 # Case 865 of the review sweep, to 17 digits
 review_frame <- as.double(c(
-  "1.0937509177606842e-09", "8.9756129408465309e-12",
-  "2.1200565606305265e-07", "7.5466562578880303e-06",
-  "9.4855261815558167e-01", "3.1196171338578804e-01",
-  "7.3947790869398966e-01", "7.4761229176772733e-17"
+  "1.0937509177606842e-09",
+  "8.9756129408465309e-12",
+  "2.1200565606305265e-07",
+  "7.5466562578880303e-06",
+  "9.4855261815558167e-01",
+  "3.1196171338578804e-01",
+  "7.3947790869398966e-01",
+  "7.4761229176772733e-17"
 ))
 
 test_that("the warning reports the largest absolute error of the design", {
   w <- NULL
   d <- withCallingHandlers(
-    sondage:::.cps_check_calibration(.Call(sondage:::C_cps_design,
-                                           review_frame)),
+    sondage:::.cps_check_calibration(.Call(
+      sondage:::C_cps_design,
+      review_frame
+    )),
     sondage_warning_cps_calibration = function(cnd) {
       w <<- cnd
       invokeRestart("muffleWarning")
@@ -51,7 +61,10 @@ test_that("the warning reports the largest absolute error of the design", {
   expect_identical(w$worst_unit, 8L)
   expect_true(w$worst_relative)
   expect_lt(w$worst_error, 1e-15)
-  expect_match(conditionMessage(w), "differ from pik by up to 5.16e-08 \\(unit 6\\)")
+  expect_match(
+    conditionMessage(w),
+    "differ from pik by up to 5.16e-08 \\(unit 6\\)"
+  )
 })
 
 test_that("every CPS route raises the classed warning once", {
@@ -93,8 +106,10 @@ test_that("a one-draw design reports the gap its odds leave", {
   # to 1, so the odds cannot carry the target. The law of the odds gives
   # unit 1 an inclusion probability of 2^-52 / (1 + 2^-52).
   pik <- c(5e-17, 1 - 2^-53, 1 - 2^-53)
-  w <- expect_warning(unequal_prob_wor(pik, method = "cps"),
-                      class = "sondage_warning_cps_calibration")
+  w <- expect_warning(
+    unequal_prob_wor(pik, method = "cps"),
+    class = "sondage_warning_cps_calibration"
+  )
   gap <- 2^-52 / (1 + 2^-52) - 5e-17
   expect_identical(w$max_unit, 1L)
   expect_lt(abs(w$max_error / gap - 1), 1e-6)
@@ -116,17 +131,23 @@ test_that("converged odds meet every target within its tolerance", {
       pik[1] <- pik[1] * 1e-5
       pik <- pik * n / sum(pik)
     }
-    if (any(pik >= 1)) next
+    if (any(pik >= 1)) {
+      next
+    }
     d <- .Call(sondage:::C_cps_design, pik)
-    if (!is.null(attr(d, "cps_calibration"))) next
+    if (!is.null(attr(d, "cps_calibration"))) {
+      next
+    }
     inc <- cps_law_inclusion(d)
     small <- pik < 1e-3
     high <- pik > 1 - 1e-3
     mid <- !small & !high
     expect_lt(max(abs(inc[mid] - pik[mid]), 0), 1e-9 * (1 + 1e-6))
     expect_lt(max(abs(inc[small] / pik[small] - 1), 0), 1e-6 * (1 + 1e-6))
-    expect_lt(max(abs((1 - inc[high]) / (1 - pik[high]) - 1), 0),
-              1e-6 * (1 + 1e-6))
+    expect_lt(
+      max(abs((1 - inc[high]) / (1 - pik[high]) - 1), 0),
+      1e-6 * (1 + 1e-6)
+    )
     checked <- checked + 1L
   }
   expect_gt(checked, 25L)

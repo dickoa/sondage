@@ -211,7 +211,9 @@ test_that("scps tolerates a pik total off an integer by the accepted residue", {
     })
     prn_sizes <- replicate(20L, {
       u <- runif(N)
-      length(balanced_wor(pik, spread = spread, method = "scps", prn = u)$sample)
+      length(
+        balanced_wor(pik, spread = spread, method = "scps", prn = u)$sample
+      )
     })
     expect_true(all(c(sizes, prn_sizes) == 6L), info = paste("delta =", delta))
   }
@@ -262,7 +264,10 @@ test_that("scps with prn visits units in row order", {
 test_that("scps with prn respects first-order inclusion probabilities", {
   set.seed(110)
   pik <- c(1, 0, 0.2, 0.25, 0.35, 0.4, 0.5, 0.5, 0.55, 0.65, 0.7, 0.9)
-  spread <- cbind(c(0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4), c(0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0))
+  spread <- cbind(
+    c(0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4),
+    c(0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0)
+  )
   nrep <- 8000L
   hits <- integer(length(pik))
   sizes <- integer(nrep)
@@ -323,7 +328,10 @@ test_that("scps without prn keeps its random visiting order", {
   set.seed(112)
   samples <- replicate(
     200L,
-    paste(balanced_wor(pik, spread = spread, method = "scps")$sample, collapse = "-")
+    paste(
+      balanced_wor(pik, spread = spread, method = "scps")$sample,
+      collapse = "-"
+    )
   )
   expect_setequal(unique(samples), c("1-3", "1-4", "2-3", "2-4"))
 })
@@ -341,7 +349,13 @@ test_that("scps validates prn and rejects it where unsupported", {
     "open interval"
   )
   expect_error(
-    balanced_wor(pik, spread = spread, method = "scps", prn = runif(10), nrep = 2),
+    balanced_wor(
+      pik,
+      spread = spread,
+      method = "scps",
+      prn = runif(10),
+      nrep = 2
+    ),
     "prn and nrep > 1"
   )
   expect_error(
