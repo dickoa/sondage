@@ -1,5 +1,5 @@
 
-# sondage
+# sondage <img src="man/figures/sondage_logo.png" alt="svyplan logo" align="right" width="140" />
 
 <!-- badges: start -->
 
@@ -36,6 +36,7 @@ pak::pkg_install("gitlab::dickoa/sondage")
 
 ``` r
 library(sondage)
+set.seed(1)
 
 # Use built-in US state data
 data(state)
@@ -111,7 +112,7 @@ s_bal
 ```
 
 ``` r
-# Controlled selection e.g to keep the number of sampled states per region
+# Controlled selection, e.g. to keep the number of sampled states per region
 # within the integers adjacent to its expectation
 B <- sapply(levels(state.region), function(g) as.double(state.region == g))
 S <- colSums(B * pik)
@@ -196,6 +197,12 @@ inclusion_prob(sim) # generics still work
   strategy, coordinated across surveys with permanent random numbers
   through `prn` (Grafström & Matei, 2018)
 
+**Balanced sampling with replacement** (`balanced_wr`):
+
+- `balanced_wr(hits, aux, method = "cube")` - Cube method with
+  replacement (Rubin & Chauvet, 2026), with `strata` to keep the hits of
+  each stratum
+
 ## Design queries
 
 - `inclusion_prob(x, n)` - Compute inclusion probabilities from size
@@ -215,6 +222,10 @@ inclusion_prob(sim) # generics still work
   estimator
 - `sampling_cov(s, sampled_only = TRUE)` - Covariance for sampled units
   only
+- `sample_balance(s, aux = x)` - How well a sample reproduces auxiliary
+  totals, and with `spread` its spatial balance
+- `spread_neighbors(spread, s$sample)` - Nearest sampled neighbors of
+  each sampled unit, for local variance estimators
 
 Joint and covariance matrices preserve population-unit names. When the
 probability vector is unnamed, sampled-only matrices use population
@@ -222,7 +233,7 @@ indices as row and column names so their units remain identifiable.
 
 ## Method comparison
 
-| Method | Dispatcher | Fixed n | Exact marginals | Exact pi_ij | PRN |
+| Method | Dispatcher | Fixed n | Exact marginals | Exact joints | PRN |
 |----|----|----|----|----|----|
 | `srs` | `equal_prob_wor` | yes | yes | yes | no |
 | `systematic` | `equal_prob_wor` | yes | yes | yes (some = 0) | no |
@@ -230,20 +241,23 @@ indices as row and column names so their units remain identifiable.
 | `srs` | `equal_prob_wr` | yes | yes | yes (analytic) | no |
 | `cps` | `unequal_prob_wor` | yes | yes | yes | no |
 | `sampford` | `unequal_prob_wor` | yes | yes | yes | no |
-| `brewer` | `unequal_prob_wor` | yes | yes | approx (HE) | no |
+| `brewer` | `unequal_prob_wor` | yes | yes | n = 2, else HE | no |
 | `systematic` | `unequal_prob_wor` | yes | yes | yes (some = 0) | no |
 | `poisson` | `unequal_prob_wor` | no | yes | yes (independent) | yes |
 | `sps` | `unequal_prob_wor` | yes | target only\* | approx (HE)\*\* | yes |
 | `pareto` | `unequal_prob_wor` | yes | target only\* | approx (HE)\*\* | yes |
 | `multinomial` | `unequal_prob_wr` | yes | yes | yes (analytic) | no |
-| `chromy` | `unequal_prob_wr` | yes | yes | simulated | no |
+| `chromy` | `unequal_prob_wr` | yes | yes | yes | no |
 | `systematic_mr` | `unequal_prob_wr` | yes | yes | yes (some = 0) | no |
-| `cube` | `balanced_wor` | yes | yes | approx (HE) | no |
+| `cube` | `balanced_wor` | yes\*\*\* | yes | approx (HE) | no |
 | `lpm2` | `balanced_wor` | yes | yes | not available | no |
 | `scps` | `balanced_wor` | yes | yes | not available | yes |
+| `cube` | `balanced_wr` | yes\*\*\* | yes | not available | no |
 
 For WOR methods, the design marginals are the first-order inclusion
-probabilities pi_k. For WR methods, they are the expected hits E(N_k).
+probabilities pi_k and the joints are the joint inclusion probabilities
+pi_kl. For WR methods, they are the expected hits E(n_k) and the joint
+expected hits E(n_k n_l).
 
 \*For `sps` and `pareto`, `inclusion_prob(s)` returns the stored
 design-defining target vector. The true finite-population first-order
@@ -251,7 +265,11 @@ inclusion probabilities are only approximately equal to that target,
 with the discrepancy vanishing asymptotically.
 
 \*\*For `sps` and `pareto`, the high-entropy approximation is built from
-the stored target `pik` vector. HE = high-entropy approximation.
+the stored target `pik` vector. HE = high-entropy approximation. “n = 2,
+else HE” = exact when two draws remain after the units with `pik = 1`.
+
+\*\*\*With `strata` whose `pik` (or `hits`) do not sum to whole numbers
+within each stratum, the cube has a random size and no joints.
 
 ## Choosing a method
 
@@ -260,7 +278,8 @@ the stored target `pik` vector. HE = high-entropy approximation.
   first and second-order inclusion probabilities.
 - Use `brewer` when you want exact first-order inclusion probabilities
   with lower computational cost than `cps`, and can work with
-  approximate second-order quantities in `sondage`.
+  approximate second-order quantities in `sondage`. They are exact when
+  two draws remain after the certainty units.
 - Use `sampford` for a fixed-size PPS design with exact first- and
   second-order inclusion probabilities. Its C kernel uses complement
   sampling and a bounded-rejection/non-rejective hybrid.
@@ -275,7 +294,10 @@ the stored target `pik` vector. HE = high-entropy approximation.
 - Use `sps` or `pareto` as fast high-entropy order-sampling alternatives
   when approximate first- and second-order quantities are acceptable.
 - Use `cube` when balancing on auxiliary variables is more important
-  than exact second-order inclusion probabilities.
+  than exact second-order inclusion probabilities. Through
+  `balanced_wr()`, it balances the hit counts of a with-replacement
+  sample, and a unit can then receive more hits than the ceiling of its
+  expected hits.
 - Use `lpm2` or `scps` when the study variable is spatially structured
   and a well-spread sample matters more than joint inclusion
   probabilities. LPM2 makes local pairwise competitions and SCPS
@@ -368,11 +390,7 @@ Chromy, J.R. (1979). Sequential sample selection methods. *Proceedings
 of the Survey Research Methods Section, American Statistical
 Association*, 401-406.
 
-Chromy, J.R. (2009). Some generalizations of the Horvitz-Thompson
-estimator. *Proceedings of the Survey Research Methods Section, American
-Statistical Association*.
-
-Deville, J.C. and Tillé, Y. (2004). Efficient balanced sampling: the
+Deville, J.-C. and Tillé, Y. (2004). Efficient balanced sampling: the
 cube method. *Biometrika*, 91(4), 893-912.
 
 Grafström, A. (2012). Spatially correlated Poisson sampling. *Journal of
@@ -381,6 +399,12 @@ Statistical Planning and Inference*, 142(1), 139-147.
 Grafström, A., Lundström, N.L.P. and Schelin, L. (2012). Spatially
 balanced sampling through the pivotal method. *Biometrics*, 68(2),
 514-520.
+
+Grafström, A. and Matei, A. (2018). Coordination of spatially balanced
+samples. *Survey Methodology*, 44(2), 215-238.
+
+Rubin, J. and Chauvet, G. (2026). With-replacement balanced sampling.
+*Scandinavian Journal of Statistics*. <doi:10.1111/sjos.70091>
 
 Tripet, A. and Tillé, Y. (2026). Balanced sampling with inequalities:
 application to category bounding, matrix rounding, and spread sampling.

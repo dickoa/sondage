@@ -4,36 +4,42 @@
 \alias{he_jip}
 \title{High-Entropy Approximation for Joint Inclusion Probabilities}
 \usage{
-he_jip(pik, sample_idx = NULL, eps = 1e-06, ...)
+he_jip(pik, sample = NULL, eps = 1e-06, sample_idx = NULL, ...)
 }
 \arguments{
 \item{pik}{Numeric vector of inclusion probabilities
 (\eqn{0 \le \pi_k \le 1}).}
 
-\item{sample_idx}{Unique integer vector of 1-based indices for the
+\item{sample}{Unique integer vector of 1-based indices for the
 sampled units, or \code{NULL} (default) for the full population matrix.
 When non-\code{NULL}, returns the submatrix for those units only, without
 allocating the full N x N matrix. The returned matrix has at most
 10,000 rows, as for \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}, so a population above
-that size needs \code{sample_idx}.}
+that size needs \code{sample}. The name is that of the numeric route of
+\code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}, \code{\link[=sample_balance]{sample_balance()}} and
+\code{\link[=spread_neighbors]{spread_neighbors()}}.}
 
 \item{eps}{Boundary tolerance (default 1e-6). Units with
 \eqn{\pi_k \ge 1 - \varepsilon}{pi_k >= 1 - eps} are treated as certainty
 selections, and units with \eqn{\pi_k \le \varepsilon}{pi_k <= eps}
 are treated as zero.}
 
+\item{sample_idx}{The same units under the name the \code{joint_fn}
+contract of \code{\link[=register_method]{register_method()}} uses, so the function works as a
+\code{joint_fn}. Give \code{sample} or \code{sample_idx}, not both.}
+
 \item{...}{Additional arguments (ignored). Present so that the
 function matches the \code{joint_fn} signature required by
 \code{\link[=register_method]{register_method()}}. \code{sampled_only} is refused, since it belongs to
-\code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. Use \code{sample_idx} here instead.}
+\code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. Use \code{sample} here instead.}
 }
 \value{
 A symmetric matrix of joint inclusion probabilities:
-N x N when \code{sample_idx} is \code{NULL}, or
-\code{length(sample_idx)} x \code{length(sample_idx)} otherwise.
+N x N when \code{sample} is \code{NULL}, or
+\code{length(sample)} x \code{length(sample)} otherwise.
 Diagonal entries are \eqn{\pi_i}. Rows and columns are named after
 \code{names(pik)}, as in \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. A submatrix of unnamed
-\code{pik} is labeled with the indices in \code{sample_idx}.
+\code{pik} is labeled with the indices in \code{sample}.
 }
 \description{
 Computes the joint inclusion probability matrix using the
@@ -47,11 +53,17 @@ The high-entropy (HE) approximation is the recommended default
 for designs that are close to maximum entropy, which includes
 most common unequal-probability without-replacement designs:
 Brewer, Sampford, \enc{Tillé}{Tille}, SPS, Pareto, cube, and CPS itself.
+It is exact for none of them. For Brewer with three draws or more and a
+\code{pik} near 1 it can be far off without a marginal defect warning, as
+\code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} shows on an example of Brewer (1975).
 
 The approximation guarantees symmetry,
-\eqn{0 \le \pi_{ij} \le \min(\pi_i, \pi_j)}{0 <= pi_ij <= min(pi_i, pi_j)}, and correct
-diagonal (\eqn{\pi_{ii} = \pi_i}{pi_ii = pi_i}), but does not exactly
-satisfy the marginal identity
+\eqn{\max(0, \pi_i + \pi_j - 1) \le \pi_{ij} \le \min(\pi_i, \pi_j)}{max(0, pi_i + pi_j - 1) <= pi_ij <= min(pi_i, pi_j)},
+and correct
+diagonal (\eqn{\pi_{ii} = \pi_i}{pi_ii = pi_i}). A value of the formula
+below \eqn{\pi_i + \pi_j - 1}{pi_i + pi_j - 1}, which no design can
+have, is raised to it, which happens at high sampling fractions. The
+approximation does not exactly satisfy the marginal identity
 \eqn{\sum_{j \neq i} \pi_{ij} = (n-1)\pi_i}{sum_(j != i) pi_ij = (n - 1) pi_i}. The defect is
 typically small but grows with skewed \eqn{\pi_k} and small
 \eqn{n}.
@@ -75,7 +87,7 @@ pikl <- he_jip(pik)
 round(pikl, 4)
 
 # Submatrix for specific units
-he_jip(pik, sample_idx = c(1, 3, 5))
+he_jip(pik, sample = c(1, 3, 5))
 
 # Use as joint_fn in register_method()
 register_method("my_method", sample_fn = function(pik, n, prn, ...) {
@@ -87,7 +99,7 @@ unregister_method("my_method")
 \references{
 Brewer, K.R.W. and Donadio, M.E. (2003). The high entropy
 variance of the Horvitz-Thompson estimator.
-\emph{Survey Methodology}, 29(2), 189--196.
+\emph{Survey Methodology}, 29(2), 189-196.
 }
 \seealso{
 \code{\link[=hajek_jip]{hajek_jip()}} for the Hajek approximation,

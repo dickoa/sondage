@@ -3,6 +3,8 @@
 #include <R_ext/Rdynload.h>
 #include <stdlib.h>
 
+extern SEXP C_balance_cells(SEXP spread, SEXP pik, SEXP sample, SEXP X);
+extern SEXP C_spread_neighbors(SEXP spread, SEXP sample, SEXP k);
 extern SEXP C_up_brewer(SEXP pik);
 extern SEXP C_up_sampford(SEXP pik);
 extern SEXP C_inclusion_prob(SEXP a, SEXP n);
@@ -11,8 +13,7 @@ extern SEXP C_cps_design(SEXP pik);
 extern SEXP C_cps_draw_batch(SEXP design, SEXP n_samples);
 extern SEXP C_up_chromy(SEXP x, SEXP n);
 extern SEXP C_up_chromy_batch(SEXP x, SEXP n, SEXP nrep);
-extern SEXP C_chromy_joint_exp(SEXP x, SEXP n, SEXP nsim);
-extern SEXP C_chromy_joint_exp_sub(SEXP x, SEXP n, SEXP nsim, SEXP idx);
+extern SEXP C_chromy_joint_exact(SEXP x, SEXP n, SEXP idx);
 extern SEXP C_cps_jip(SEXP pik);
 extern SEXP C_cps_jip_sub(SEXP pik, SEXP idx);
 extern SEXP C_sampford_jip(SEXP pik);
@@ -30,6 +31,11 @@ extern SEXP C_up_sps(SEXP pik, SEXP prn);
 extern SEXP C_up_pareto(SEXP pik, SEXP prn);
 extern SEXP C_cube(SEXP prob, SEXP X, SEXP B, SEXP r, SEXP eps);
 extern SEXP C_cube_batch(SEXP prob, SEXP X, SEXP B, SEXP r, SEXP eps, SEXP nrep);
+extern SEXP C_cube_wr(SEXP prob, SEXP X, SEXP eps);
+extern SEXP C_cube_wr_batch(SEXP prob, SEXP X, SEXP eps, SEXP nrep);
+extern SEXP C_cube_wr_flight(SEXP prob, SEXP X, SEXP eps);
+extern SEXP C_cube_wr_stratified(SEXP prob, SEXP X, SEXP strata, SEXP eps);
+extern SEXP C_cube_wr_stratified_batch(SEXP prob, SEXP X, SEXP strata, SEXP eps, SEXP nrep);
 extern SEXP C_cube_stratified(SEXP prob, SEXP X, SEXP strata, SEXP eps);
 extern SEXP C_cube_stratified_batch(SEXP prob, SEXP X, SEXP strata, SEXP eps, SEXP nrep);
 extern SEXP C_lpm2(SEXP pik, SEXP z, SEXP eps);
@@ -46,8 +52,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"C_cps_draw_batch",          (DL_FUNC) &C_cps_draw_batch,          2},
     {"C_up_chromy",               (DL_FUNC) &C_up_chromy,               2},
     {"C_up_chromy_batch",         (DL_FUNC) &C_up_chromy_batch,         3},
-    {"C_chromy_joint_exp",        (DL_FUNC) &C_chromy_joint_exp,        3},
-    {"C_chromy_joint_exp_sub",    (DL_FUNC) &C_chromy_joint_exp_sub,    4},
+    {"C_chromy_joint_exact",      (DL_FUNC) &C_chromy_joint_exact,      3},
     {"C_cps_jip",                 (DL_FUNC) &C_cps_jip,                 1},
     {"C_cps_jip_sub",             (DL_FUNC) &C_cps_jip_sub,             2},
     {"C_sampford_jip",            (DL_FUNC) &C_sampford_jip,            1},
@@ -65,12 +70,19 @@ static const R_CallMethodDef CallEntries[] = {
     {"C_up_pareto",             (DL_FUNC) &C_up_pareto,             2},
     {"C_cube",                  (DL_FUNC) &C_cube,                  5},
     {"C_cube_batch",            (DL_FUNC) &C_cube_batch,            6},
+    {"C_cube_wr",               (DL_FUNC) &C_cube_wr,               3},
+    {"C_cube_wr_batch",         (DL_FUNC) &C_cube_wr_batch,         4},
+    {"C_cube_wr_flight",        (DL_FUNC) &C_cube_wr_flight,        3},
+    {"C_cube_wr_stratified",    (DL_FUNC) &C_cube_wr_stratified,    4},
+    {"C_cube_wr_stratified_batch", (DL_FUNC) &C_cube_wr_stratified_batch, 5},
     {"C_cube_stratified",       (DL_FUNC) &C_cube_stratified,       4},
     {"C_cube_stratified_batch", (DL_FUNC) &C_cube_stratified_batch, 5},
     {"C_lpm2",                  (DL_FUNC) &C_lpm2,                  3},
     {"C_lpm2_batch",            (DL_FUNC) &C_lpm2_batch,            4},
     {"C_scps",                  (DL_FUNC) &C_scps,                  4},
     {"C_scps_batch",            (DL_FUNC) &C_scps_batch,            4},
+    {"C_balance_cells",         (DL_FUNC) &C_balance_cells,         4},
+    {"C_spread_neighbors",      (DL_FUNC) &C_spread_neighbors,      3},
     {NULL, NULL, 0}
 };
 

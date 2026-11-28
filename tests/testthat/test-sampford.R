@@ -186,3 +186,22 @@ test_that("sampford sampled-only joints are exact for a dominant unit", {
   expect_equal(J[1, 2], 0.000324012960518421, tolerance = 1e-9)
   expect_equal(J[2, 3], 1.18094170922609e-07, tolerance = 1e-9)
 })
+
+test_that("sampford joints stay in range at large N", {
+  # The polynomial coefficients grow like 2^(N / 2) for a balanced design
+  # and left the range of an 80-bit long double near N = 34000 (of a
+  # 64-bit one, as on arm64, near N = 2000). They are now kept with a
+  # power-of-2 exponent per degree. Sampford and CPS are both high-entropy
+  # designs whose joints agree closely here, so a wrong scale, a power of
+  # 2, cannot pass.
+  skip_on_cran()
+  set.seed(34000)
+  N <- 34000
+  pik <- inclusion_prob(runif(N, 1, 2), 17000)
+  units <- c(1:3, N)
+  Js <- joint_inclusion_prob(pik, method = "sampford", sample = units)
+  Jc <- joint_inclusion_prob(pik, method = "cps", sample = units)
+  off <- upper.tri(Js)
+  expect_true(all(is.finite(Js)))
+  expect_lt(max(abs(Js[off] / Jc[off] - 1)), 1e-6)
+})

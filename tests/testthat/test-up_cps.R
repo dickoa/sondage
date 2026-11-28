@@ -282,24 +282,42 @@ test_that("cps stress: repeated medium-large draws do not crash", {
   }
 })
 
-test_that("CPS near-certainty pik: warning reports max_diff and boundary unit", {
-  # pik very close to (but not at) 0 and 1, with two draws left to
-  # calibrate. The iteration stops short at about 3e-7, and the warning
-  # should name the max_diff and flag the near-boundary unit.
-  pik <- c(0.99999, 0.99998, 1e-05, 2e-05)  # sum = 2
-  expect_warning(
-    unequal_prob_wor(pik, method = "cps"),
-    "max_diff"
-  )
-  expect_warning(
-    unequal_prob_wor(pik, method = "cps"),
-    "pik within 1e-03 of 0 or 1"
-  )
+test_that("CPS near-certainty pik: warning reports the units and the boundary", {
+  # Units within 1e-14 of 1 whose exclusions must be balanced by a unit
+  # at 1e-20: the sum of pik holds only to rounding, so no design meets
+  # every target to the relative tolerance, and the warning names the
+  # unit and its target.
+  pik <- c(1 - 1e-14, 1 - 1e-14, 1e-20, 2e-14 - 1e-20)
+  w <- expect_warning(unequal_prob_wor(pik, method = "cps"),
+                      class = "sondage_warning_cps_calibration")
+  expect_identical(w$worst_unit, 1L)
+  expect_true(w$worst_relative)
+  expect_identical(w$near_boundary, 4L)
+  expect_match(conditionMessage(w), "unit 1, whose 1 - pik")
+  expect_match(conditionMessage(w), "relative tolerance of 1e-06")
+  expect_match(conditionMessage(w), "pik within 1e-03 of 0 or 1")
 })
 
-test_that("CPS near-certainty: realized pik within max_diff of target", {
+test_that("CPS near-certainty pik calibrates on the scale of 1 - pik", {
+  # This frame stalled at about 3e-7 and warned while the iteration was
+  # additive with a floor at 1e-10. Calibrated on a relative scale near 0
+  # and 1, it converges without a warning, and the law enumerated from
+  # the stored odds meets each pik and 1 - pik to the relative tolerance.
+  pik <- c(0.99999, 0.99998, 1e-05, 2e-05)
+  expect_no_warning(unequal_prob_wor(pik, method = "cps"))
+  d <- .Call(sondage:::C_cps_design, pik)
+  S <- combn(4, 2)
+  p <- apply(S, 2, function(s) prod(d$w[s]))
+  p <- p / sum(p)
+  inc <- vapply(1:4, function(i) sum(p[colSums(S == i) > 0]), 1)
+  exc <- vapply(1:4, function(i) sum(p[colSums(S == i) == 0]), 1)
+  expect_lt(max(abs(inc[3:4] / pik[3:4] - 1)), 1e-6)
+  expect_lt(max(abs(exc[1:2] / (1 - pik[1:2]) - 1)), 1e-6)
+})
+
+test_that("CPS near-certainty: realized pik close to the target", {
   # Empirical check that the design is statistically correct even when
-  # the warning fires: realized pi_hat should be within max_diff of target.
+  # the warning fires: realized pi_hat should be close to the target.
   set.seed(2026)
   pik <- c(0.99999, 0.99998, 1e-05, 2e-05)
   nsim <- 5000
@@ -325,7 +343,7 @@ test_that("CPS with well-spread pik converges silently", {
 test_that("CPS warns only once per call even at max_iter=500", {
   # Convergence cap was bumped from 100 to 500; ensure the warning
   # still fires exactly once and doesn't suppress the sample.
-  pik <- c(0.99999, 0.99998, 1e-05, 2e-05)
+  pik <- c(1 - 1e-14, 1 - 1e-14, 1e-20, 2e-14 - 1e-20)
   w <- capture_warnings(s <- unequal_prob_wor(pik, method = "cps"))
   expect_length(w, 1L)
   expect_match(w, "500 iterations")
@@ -382,8 +400,12 @@ test_that("cps joints stay in bounds when the working complement is empty", {
     J <- joint_inclusion_prob(s)
     sub <- joint_inclusion_prob(s, sampled_only = TRUE)
 
-    expect_true(all(J <= outer(pik, pik, pmin)))
-    expect_true(all(J >= pmax(outer(pik, pik, "+") - 1, 0)))
+    # Every valid unit is drawn: the realized marginals and pairs are 1,
+    # where the matrix held pik and its Frechet lower bound
+    d <- unname(diag(J))
+    expect_identical(d, as.numeric(pik > 0))
+    expect_true(all(J <= outer(d, d, pmin)))
+    expect_true(all(J >= pmax(outer(d, d, "+") - 1, 0)))
     expect_equal(unname(sub), unname(J[s$sample, s$sample]), tolerance = 1e-14)
     expect_equal(
       J,

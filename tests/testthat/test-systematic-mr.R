@@ -264,7 +264,8 @@ test_that("method_spec() describes systematic_mr", {
   expect_identical(spec$dispatcher, "unequal_prob_wr")
   expect_identical(spec$type, "wr")
   expect_true(spec$fixed_size)
-  expect_identical(spec$variance_family, "wr")
+  # Minimum replacement, not independent draws with replacement
+  expect_identical(spec$variance_family, "pmr")
   expect_false(spec$supports_prn)
   expect_identical(spec$probabilities, "exact")
   expect_identical(

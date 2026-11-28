@@ -10,7 +10,9 @@ test_that("joint_inclusion_prob errors on WR design", {
 
 test_that("joint_inclusion_prob.default errors on non-design object", {
   expect_error(joint_inclusion_prob(list()), "WOR design")
-  expect_error(joint_inclusion_prob(1:5), "WOR design")
+  # A numeric vector is a route of its own since the numeric methods,
+  # and it needs the method
+  expect_error(joint_inclusion_prob(1:5), "'method' is required")
   expect_error(joint_inclusion_prob(list()), "'balanced_wor\\(\\)'")
 })
 

@@ -192,11 +192,12 @@ static void lpm2_run(double *prob, const double *z, int N, int d, double eps,
     lpm_settle(pool, tree, prob, id2, eps);
   }
 
-  /* A leftover unit only carries the rounding residue of an integer
-   * pik total; a Bernoulli draw is exact for any residual value. */
+  /* The last unit goes to the nearer boundary, as in SCPS. The uniform
+   * is still drawn, to keep the random stream. */
   if (pool->len == 1) {
     int id = pool->list[0];
-    prob[id] = (unif_rand() < prob[id]) ? 1.0 : 0.0;
+    (void)unif_rand();
+    prob[id] = (prob[id] >= 0.5) ? 1.0 : 0.0;
     spatial_pool_remove(pool, id);
   }
 }
@@ -252,6 +253,7 @@ SEXP C_lpm2_batch(SEXP pik_sexp, SEXP z_sexp, SEXP eps_sexp, SEXP nrep_sexp) {
   SpatialPool *pool = spatial_pool_alloc(N);
   KdTree *tree = (d <= LPM_KDTREE_MAX_DIM) ? kd_build(z, N, d, pik) : NULL;
 
+  int bad[2] = {0, 0};
   GetRNGstate();
   for (int s = 0; s < nrep; s++) {
     if (s % 32 == 0)
@@ -262,14 +264,21 @@ SEXP C_lpm2_batch(SEXP pik_sexp, SEXP z_sexp, SEXP eps_sexp, SEXP nrep_sexp) {
 
     int *col = res + (R_xlen_t)s * n_target;
     int n_selected = sampling_extract_selected(prob, N, 0.5, col, n_target);
-    if (n_selected != n_target) {
-      PutRNGstate();
-      UNPROTECT(1);
-      error("lpm2 batch draw %d produced size %d, expected %d", s + 1,
-            n_selected, n_target);
+    /* The first replicate of the wrong size is reported to R, which
+     * raises the classed error, as for the cube */
+    if (n_selected != n_target && bad[0] == 0) {
+      bad[0] = s + 1;
+      bad[1] = n_selected;
     }
   }
   PutRNGstate();
+  if (bad[0] != 0) {
+    SEXP b = PROTECT(allocVector(INTSXP, 2));
+    INTEGER(b)[0] = bad[0];
+    INTEGER(b)[1] = bad[1];
+    setAttrib(result, install("bad_size"), b);
+    UNPROTECT(1);
+  }
 
   UNPROTECT(1);
   return result;

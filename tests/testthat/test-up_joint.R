@@ -174,9 +174,13 @@ test_that("sampling_cov weighted returns correct matrix for WOR", {
   chk <- sampling_cov(s, weighted = TRUE)
   pikl <- joint_inclusion_prob(s)
 
-  expected <- 1 - outer(pik, pik) / pikl
-  diag(expected) <- 1 - pik
-  expect_equal(chk, expected, tolerance = 1e-10)
+  # Centered on the diagonal of the joint matrix, the marginals the
+  # calibrated design realizes, which meet pik to 1e-9
+  d <- diag(pikl)
+  expect_lt(max(abs(d - pik)), 1e-9)
+  expected <- 1 - outer(d, d) / pikl
+  diag(expected) <- 1 - d
+  expect_equal(chk, expected, tolerance = 1e-14)
 })
 
 test_that("sampling_cov weighted warns and returns NA when pi_ij = 0", {
@@ -204,7 +208,8 @@ test_that("sampling_cov weighted off-diagonal is non-positive for high-entropy d
   )
   off_diag <- chk_cps[row(chk_cps) != col(chk_cps)]
   expect_true(all(off_diag <= 1e-10))
-  expect_equal(diag(chk_cps), 1 - pik, tolerance = 1e-10)
+  # 1 minus the realized marginals, pik to the calibration tolerance
+  expect_lt(max(abs(diag(chk_cps) - (1 - pik))), 1e-9)
 
   chk_brewer <- sampling_cov(
     unequal_prob_wor(pik, method = "brewer"),

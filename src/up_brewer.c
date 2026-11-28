@@ -80,13 +80,21 @@ SEXP C_up_brewer(SEXP pik) {
         const double m = n - a;
         const double r = (double)(n_draws - i + 1);
 
+        /* At the last draw the weight is pk; the quotient is not evaluated,
+         * since m - pk can round to 0 */
+        const int last = (i == n_draws);
+
         double sum_p = 0.0;
         for (int j = 0; j < n_active; j++) {
             const double pk = pikb[j];
-            const double denom = m - pk * r;
-
-            double safe_denom = denom < 1e-15 ? 1e-15 : denom;
-            double prob = pk * (m - pk) / safe_denom;
+            double prob;
+            if (last) {
+                prob = pk;
+            } else {
+                const double denom = m - pk * r;
+                const double safe_denom = denom < 1e-15 ? 1e-15 : denom;
+                prob = pk * (m - pk) / safe_denom;
+            }
             if (prob > 0.0) sum_p += prob;
             cumprob[j] = sum_p;
         }
@@ -106,9 +114,7 @@ SEXP C_up_brewer(SEXP pik) {
 
     PutRNGstate();
 
-    /* Certainty units come first and the draws follow in draw order.
-     * Return the sample in ascending unit order like the other
-     * without-replacement methods. */
+    /* Return the sample in ascending unit order */
     R_isort(s_ptr, s_idx);
 
     UNPROTECT(1);

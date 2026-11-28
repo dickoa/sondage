@@ -4,42 +4,62 @@
 # context to avoid cross-contamination (e.g. bernoulli never appears in
 # unequal-prob PRN checks). These tables, the resolver, and the hook helpers
 # are the future insertion points for custom method registration.
-# variance_family names the design-based variance treatment a
-# downstream consumer (e.g. a survey-export package) should apply.
-# It names the estimator family, not a guarantee of exactness:
-# equal-probability systematic gets the SRS treatment even though
-# that variance is an approximation for it.
-.variance_families <- c("srs", "pps_brewer", "poisson", "wr", "unsupported")
+
+# A method declares its variance with three fields. variance_family names
+# the class of the design, which decides which variance forms a consumer
+# (e.g. a survey-export package) may apply. joint_probabilities grades the
+# joint quantities sondage returns for it, and joint_zeros says whether a
+# pair of units can have a zero joint quantity beyond the zeros the sample
+# size forces. Every built-in entry states all three, so the resolver needs
+# no default and a missing field shows in the spec snapshot test.
+.variance_families <- c(
+  "srs", "pps_brewer", "poisson", "wr", "unsupported",
+  "systematic", "balanced", "spatial", "pmr"
+)
+.joint_probabilities <- c("exact", "approximate", "simulated", "none")
+.joint_zeros <- c("none", "possible", "unknown")
 
 .wor_specs <- list(
   cps = list(
     fixed_size = TRUE,
     prn = FALSE,
     variance_family = "pps_brewer",
-    draw = function(pik, prn = NULL) .Call(C_cps_single, pik)
+    joint_probabilities = "exact",
+    joint_zeros = "none",
+    draw = function(pik, prn = NULL) {
+      .cps_check_calibration(.Call(C_cps_single, pik))
+    }
   ),
   sampford = list(
     fixed_size = TRUE,
     prn = FALSE,
     variance_family = "pps_brewer",
+    joint_probabilities = "exact",
+    joint_zeros = "none",
     draw = function(pik, prn = NULL) .Call(C_up_sampford, pik)
   ),
   brewer = list(
     fixed_size = TRUE,
     prn = FALSE,
     variance_family = "pps_brewer",
+    joint_probabilities = "approximate",
+    joint_zeros = "none",
     draw = function(pik, prn = NULL) .Call(C_up_brewer, pik)
   ),
   systematic = list(
     fixed_size = TRUE,
     prn = FALSE,
-    variance_family = "pps_brewer",
+    variance_family = "systematic",
+    joint_probabilities = "exact",
+    joint_zeros = "possible",
     draw = function(pik, prn = NULL) .Call(C_up_systematic, pik)
   ),
   poisson = list(
     fixed_size = FALSE,
     prn = TRUE,
     variance_family = "poisson",
+    joint_probabilities = "exact",
+    joint_zeros = "none",
     draw = function(pik, prn = NULL) .Call(C_up_poisson, pik, prn)
   ),
   # The order-sampling pair honors pik to Rosen's documented
@@ -48,6 +68,8 @@
     fixed_size = TRUE,
     prn = TRUE,
     variance_family = "pps_brewer",
+    joint_probabilities = "approximate",
+    joint_zeros = "none",
     probabilities = "approximate",
     draw = function(pik, prn = NULL) .Call(C_up_sps, pik, prn)
   ),
@@ -55,35 +77,83 @@
     fixed_size = TRUE,
     prn = TRUE,
     variance_family = "pps_brewer",
+    joint_probabilities = "approximate",
+    joint_zeros = "none",
     probabilities = "approximate",
     draw = function(pik, prn = NULL) .Call(C_up_pareto, pik, prn)
   )
 )
 
 .wr_specs <- list(
-  chromy = list(fixed_size = TRUE, prn = FALSE, variance_family = "wr"),
-  multinomial = list(fixed_size = TRUE, prn = FALSE, variance_family = "wr"),
-  systematic_mr = list(fixed_size = TRUE, prn = FALSE, variance_family = "wr")
+  chromy = list(
+    fixed_size = TRUE,
+    prn = FALSE,
+    variance_family = "pmr",
+    joint_probabilities = "exact",
+    joint_zeros = "none"
+  ),
+  multinomial = list(
+    fixed_size = TRUE,
+    prn = FALSE,
+    variance_family = "wr",
+    joint_probabilities = "exact",
+    joint_zeros = "none"
+  ),
+  systematic_mr = list(
+    fixed_size = TRUE,
+    prn = FALSE,
+    variance_family = "pmr",
+    joint_probabilities = "exact",
+    joint_zeros = "possible"
+  )
 )
 
 .ep_wor_specs <- list(
-  srs = list(fixed_size = TRUE, prn = FALSE, variance_family = "srs"),
-  systematic = list(fixed_size = TRUE, prn = FALSE, variance_family = "srs"),
-  bernoulli = list(fixed_size = FALSE, prn = TRUE, variance_family = "poisson")
+  srs = list(
+    fixed_size = TRUE,
+    prn = FALSE,
+    variance_family = "srs",
+    joint_probabilities = "exact",
+    joint_zeros = "none"
+  ),
+  systematic = list(
+    fixed_size = TRUE,
+    prn = FALSE,
+    variance_family = "systematic",
+    joint_probabilities = "exact",
+    joint_zeros = "possible"
+  ),
+  bernoulli = list(
+    fixed_size = FALSE,
+    prn = TRUE,
+    variance_family = "poisson",
+    joint_probabilities = "exact",
+    joint_zeros = "none"
+  )
 )
 
 .ep_wr_specs <- list(
-  srs = list(fixed_size = TRUE, prn = FALSE, variance_family = "wr")
+  srs = list(
+    fixed_size = TRUE,
+    prn = FALSE,
+    variance_family = "wr",
+    joint_probabilities = "exact",
+    joint_zeros = "none"
+  )
 )
 
 .balanced_specs <- list(
+  # The cube's joint quantities are the high-entropy approximation, which
+  # ignores the balancing, hence "approximate" and zeros "unknown".
   cube = list(
     fixed_size = TRUE,
     prn = FALSE,
     aux = TRUE,
     strata = TRUE,
     spread = FALSE,
-    variance_family = "pps_brewer"
+    variance_family = "balanced",
+    joint_probabilities = "approximate",
+    joint_zeros = "unknown"
   ),
   lpm2 = list(
     fixed_size = TRUE,
@@ -91,7 +161,9 @@
     aux = FALSE,
     strata = FALSE,
     spread = TRUE,
-    variance_family = "unsupported"
+    variance_family = "spatial",
+    joint_probabilities = "none",
+    joint_zeros = "unknown"
   ),
   scps = list(
     fixed_size = TRUE,
@@ -99,7 +171,24 @@
     aux = FALSE,
     strata = FALSE,
     spread = TRUE,
-    variance_family = "unsupported"
+    variance_family = "spatial",
+    joint_probabilities = "none",
+    joint_zeros = "unknown"
+  )
+)
+
+.balanced_wr_specs <- list(
+  # Rubin and Chauvet (2026); type "balanced_wr" means c_k = pi_k in the
+  # Deville-Tille form. No joint expected hits.
+  cube = list(
+    fixed_size = TRUE,
+    prn = FALSE,
+    aux = TRUE,
+    strata = TRUE,
+    spread = FALSE,
+    variance_family = "balanced",
+    joint_probabilities = "none",
+    joint_zeros = "unknown"
   )
 )
 
@@ -108,7 +197,8 @@
   equal_prob_wr = .ep_wr_specs,
   unequal_prob_wor = .wor_specs,
   unequal_prob_wr = .wr_specs,
-  balanced_wor = .balanced_specs
+  balanced_wor = .balanced_specs,
+  balanced_wr = .balanced_wr_specs
 )
 
 .dispatcher_types <- c(
@@ -116,7 +206,8 @@
   equal_prob_wr = "wr",
   unequal_prob_wor = "wor",
   unequal_prob_wr = "wr",
-  balanced_wor = "balanced"
+  balanced_wor = "balanced",
+  balanced_wr = "balanced_wr"
 )
 
 #' @noRd
@@ -157,7 +248,8 @@
     ep_wor = .ep_wor_specs,
     ep_wr = .ep_wr_specs,
     balanced = .balanced_specs,
-    stop("unknown context: ", context, call. = FALSE)
+    balanced_wr = .balanced_wr_specs,
+    .abort("unknown context: ", context, call. = FALSE)
   )
   specs[[method]]
 }
@@ -171,16 +263,21 @@
 #'   dispatchers (e.g. `"brewer"`, `"cube"`, `"srs"`).
 #' @param dispatcher Optional sampling entry point. One of
 #'   `"equal_prob_wor"`, `"equal_prob_wr"`, `"unequal_prob_wor"`,
-#'   `"unequal_prob_wr"`, or `"balanced_wor"`. Required when `name`
-#'   is available through more than one entry point, as with `"srs"`
-#'   and `"systematic"`. Values must match exactly.
+#'   `"unequal_prob_wr"`, `"balanced_wor"`, or `"balanced_wr"`. Required
+#'   when `name` is available through more than one entry point, as with
+#'   `"srs"`, `"systematic"` and `"cube"`. Values must match exactly.
 #'
 #' @return A list with elements `dispatcher` (the sampling entry point),
-#'   `type` (`"wor"`, `"wr"`, or `"balanced"`), `fixed_size` (logical),
-#'   `variance_family` (one of
-#'   `"srs"`, `"pps_brewer"`, `"poisson"`, `"wr"`, `"unsupported"`, or
-#'   `NULL` for a registered method that did not declare one, as
-#'   [register_method()] describes), `supports_prn` (logical), `supports_aux`
+#'   `type` (`"wor"`, `"wr"`, `"balanced"`, or `"balanced_wr"` for
+#'   [balanced_wr()]), `fixed_size` (logical),
+#'   `variance_family` (one of `"srs"`, `"pps_brewer"`, `"poisson"`,
+#'   `"wr"`, `"systematic"`, `"balanced"`, `"spatial"`, `"pmr"`,
+#'   `"unsupported"`, or `NULL` for a registered method that did not
+#'   declare one), `joint_probabilities` (`"exact"`, `"approximate"`,
+#'   `"simulated"` or `"none"`, or `NULL` for a registered method with a
+#'   `joint_fn` that did not declare it), `joint_zeros` (`"none"`,
+#'   `"possible"` or `"unknown"`), as [register_method()] describes them,
+#'   `supports_prn` (logical), `supports_aux`
 #'   (logical), `supports_strata` (logical), `supports_spread`
 #'   (logical), and `probabilities` (where the method sits in the
 #'   first-order probability taxonomy: `"exact"` for every built-in
@@ -195,11 +292,36 @@
 #'   methods. An ambiguous built-in name without `dispatcher` is an
 #'   error rather than silently selecting one variant.
 #'
+#' @section Declarations that vary with the design:
+#' `joint_probabilities` and `joint_zeros` describe a method in general.
+#' Where the joint quantities of a method depend on the design, the field
+#' gives the general case and this section states the exceptions, so a
+#' field is not a claim about every matrix. Two built-in methods have
+#' such exceptions.
+#'
+#' For `"brewer"`, `joint_probabilities` is `"approximate"`: approximate
+#' in general, and exact when two draws remain after the units with
+#' `pik` equal to 1. [joint_inclusion_prob()] and [sampling_cov()] then
+#' return the exact joint probabilities, that is whenever
+#' `round(sum(pik[pik > 0 & pik < 1])) == 2` for the `pik` of the design,
+#' or the `pik` given to [joint_inclusion_prob()]. The units removed are
+#' those with `pik` exactly 1, which the sampler takes first, and units at
+#' exactly 0 never enter. No other value counts as resolved, and the
+#' `eps` argument of [joint_inclusion_prob()] plays no part in the rule.
+#' The rule is part of the package's contract, and its tests pin it.
+#'
+#' For `"cube"` of [balanced_wor()], `joint_probabilities` is
+#' `"approximate"`, except for a design of random size, drawn with
+#' strata whose `pik` do not sum to whole numbers, which has no joint
+#' probabilities: [joint_inclusion_prob()] and [sampling_cov()] stop with
+#' an error of class `sondage_error_no_joint`.
+#'
 #' @seealso [register_method()], [registered_methods()]
 #'
 #' @examples
 #' method_spec("brewer")
-#' method_spec("cube")
+#' method_spec("cube", dispatcher = "balanced_wor")
+#' method_spec("cube", dispatcher = "balanced_wr")$type
 #' method_spec("srs", dispatcher = "equal_prob_wr")
 #' method_spec("systematic", dispatcher = "equal_prob_wor")
 #' method_spec("nonexistent")
@@ -216,7 +338,7 @@ method_spec <- function(name, dispatcher = NULL) {
         is.na(dispatcher) ||
         !(dispatcher %in% dispatchers))
   ) {
-    stop(
+    .abort(
       "'dispatcher' must be NULL or exactly one of ",
       .format_dispatcher_choices(dispatchers),
       call. = FALSE
@@ -232,7 +354,7 @@ method_spec <- function(name, dispatcher = NULL) {
       balanced = "balanced_wor"
     )
     if (!is.null(dispatcher) && dispatcher != registered_dispatcher) {
-      stop(
+      .abort(
         sprintf(
           "registered method '%s' uses dispatcher \"%s\", not \"%s\"",
           name,
@@ -249,6 +371,8 @@ method_spec <- function(name, dispatcher = NULL) {
       # NULL when undeclared: list(x = NULL) keeps the element, so the
       # field is always present in the returned spec
       variance_family = reg$variance_family,
+      joint_probabilities = reg$joint_probabilities,
+      joint_zeros = reg$joint_zeros,
       supports_prn = reg$supports_prn,
       supports_aux = isTRUE(reg$supports_aux),
       supports_strata = isTRUE(reg$supports_strata),
@@ -268,7 +392,7 @@ method_spec <- function(name, dispatcher = NULL) {
     return(NULL)
   }
   if (is.null(dispatcher) && length(available) > 1L) {
-    stop(
+    .abort(
       sprintf(
         "method '%s' is ambiguous; supply 'dispatcher' as %s",
         name,
@@ -278,7 +402,7 @@ method_spec <- function(name, dispatcher = NULL) {
     )
   }
   if (!is.null(dispatcher) && !(dispatcher %in% available)) {
-    stop(
+    .abort(
       sprintf(
         "method '%s' is not available through dispatcher \"%s\"; use %s",
         name,
@@ -298,6 +422,8 @@ method_spec <- function(name, dispatcher = NULL) {
     type = unname(.dispatcher_types[[dispatcher]]),
     fixed_size = isTRUE(spec$fixed_size),
     variance_family = spec$variance_family,
+    joint_probabilities = spec$joint_probabilities,
+    joint_zeros = spec$joint_zeros,
     supports_prn = isTRUE(spec$prn),
     supports_aux = isTRUE(spec$aux),
     supports_strata = isTRUE(spec$strata),
@@ -347,8 +473,10 @@ method_spec <- function(name, dispatcher = NULL) {
 # first in practice, so this is unreachable for built-in methods.
 #' @noRd
 .stop_unknown_method <- function(method) {
-  stop(
+  .abort(
     sprintf("unknown sampling method '%s'", method),
+    class = "sondage_error_unknown_method",
+    data = list(method = method),
     call. = FALSE
   )
 }
@@ -360,8 +488,10 @@ method_spec <- function(name, dispatcher = NULL) {
 #   "joint_expected_hits not implemented for method '%s'"
 #' @noRd
 .stop_no_joint <- function(method, quantity) {
-  stop(
+  .abort(
     sprintf("%s not implemented for method '%s'", quantity, method),
+    class = "sondage_error_no_joint",
+    data = list(method = method, quantity = quantity),
     call. = FALSE
   )
 }

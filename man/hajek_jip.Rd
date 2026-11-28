@@ -4,36 +4,42 @@
 \alias{hajek_jip}
 \title{Hajek Approximation for Joint Inclusion Probabilities}
 \usage{
-hajek_jip(pik, sample_idx = NULL, eps = 1e-06, ...)
+hajek_jip(pik, sample = NULL, eps = 1e-06, sample_idx = NULL, ...)
 }
 \arguments{
 \item{pik}{Numeric vector of inclusion probabilities
 (\eqn{0 \le \pi_k \le 1}).}
 
-\item{sample_idx}{Unique integer vector of 1-based indices for the
+\item{sample}{Unique integer vector of 1-based indices for the
 sampled units, or \code{NULL} (default) for the full population matrix.
 When non-\code{NULL}, returns the submatrix for those units only, without
 allocating the full N x N matrix. The returned matrix has at most
 10,000 rows, as for \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}, so a population above
-that size needs \code{sample_idx}.}
+that size needs \code{sample}. The name is that of the numeric route of
+\code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}, \code{\link[=sample_balance]{sample_balance()}} and
+\code{\link[=spread_neighbors]{spread_neighbors()}}.}
 
 \item{eps}{Boundary tolerance (default 1e-6). Units with
 \eqn{\pi_k \ge 1 - \varepsilon}{pi_k >= 1 - eps} are treated as certainty
 selections, and units with \eqn{\pi_k \le \varepsilon}{pi_k <= eps}
 are treated as zero.}
 
+\item{sample_idx}{The same units under the name the \code{joint_fn}
+contract of \code{\link[=register_method]{register_method()}} uses, so the function works as a
+\code{joint_fn}. Give \code{sample} or \code{sample_idx}, not both.}
+
 \item{...}{Additional arguments (ignored). Present so that the
 function matches the \code{joint_fn} signature required by
 \code{\link[=register_method]{register_method()}}. \code{sampled_only} is refused, since it belongs to
-\code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. Use \code{sample_idx} here instead.}
+\code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. Use \code{sample} here instead.}
 }
 \value{
 A symmetric matrix of joint inclusion probabilities:
-N x N when \code{sample_idx} is \code{NULL}, or
-\code{length(sample_idx)} x \code{length(sample_idx)} otherwise.
+N x N when \code{sample} is \code{NULL}, or
+\code{length(sample)} x \code{length(sample)} otherwise.
 Diagonal entries are \eqn{\pi_i}. Rows and columns are named after
 \code{names(pik)}, as in \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. A submatrix of unnamed
-\code{pik} is labeled with the indices in \code{sample_idx}.
+\code{pik} is labeled with the indices in \code{sample}.
 }
 \description{
 Computes the joint inclusion probability matrix using the
@@ -70,8 +76,14 @@ signature required by \code{\link[=register_method]{register_method()}}:
 \itemize{
 \item Symmetric: \eqn{\pi_{ij} = \pi_{ji}}{pi_ij = pi_ji}
 \item Diagonal: \eqn{\pi_{ii} = \pi_i}{pi_ii = pi_i} (set directly)
-\item Bounded: \eqn{0 \le \pi_{ij} \le \min(\pi_i, \pi_j)}{0 <= pi_ij <= min(pi_i, pi_j)}
-(clamped)
+\item Bounded:
+\eqn{\max(0, \pi_i + \pi_j - 1) \le \pi_{ij} \le \min(\pi_i, \pi_j)}{max(0, pi_i + pi_j - 1) <= pi_ij <= min(pi_i, pi_j)}.
+The formula never exceeds \eqn{\min(\pi_i, \pi_j)}{min(pi_i, pi_j)}.
+A value below 0 is set to 0, and a value below
+\eqn{\pi_i + \pi_j - 1}{pi_i + pi_j - 1}, which no design can have,
+is raised to it. The latter happens when
+\eqn{D < \pi_i \pi_j}{D < pi_i pi_j}, as on skewed frames with a
+small \eqn{n}.
 \item Marginal defect:
 \eqn{|\sum_{j \ne i} \pi_{ij} - (n-1)\pi_i| =
     O(1/N)}{|sum_(j != i) pi_ij - (n - 1) pi_i| = O(1/N)} for well-spread \eqn{\pi_k}
@@ -93,7 +105,7 @@ max(abs(pikl - he))
 \references{
 Hajek, J. (1964). Asymptotic theory of rejective sampling with
 varying probabilities from a finite population.
-\emph{Annals of Mathematical Statistics}, 35(4), 1491--1523.
+\emph{Annals of Mathematical Statistics}, 35(4), 1491-1523.
 }
 \seealso{
 \code{\link[=he_jip]{he_jip()}} for the high-entropy approximation,

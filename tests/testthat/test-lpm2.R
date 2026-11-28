@@ -309,7 +309,8 @@ test_that("method_spec reports lpm2 capabilities", {
   spec <- method_spec("lpm2")
   expect_equal(spec$type, "balanced")
   expect_true(spec$fixed_size)
-  expect_equal(spec$variance_family, "unsupported")
+  # A spread design, which a local-mean variance form describes
+  expect_equal(spec$variance_family, "spatial")
   expect_false(spec$supports_prn)
   expect_false(spec$supports_aux)
   expect_false(spec$supports_strata)
@@ -393,4 +394,73 @@ test_that("lpm2 handles thousands of duplicated points on the tree path", {
   expect_length(s$sample, 1000L)
   expect_false(anyDuplicated(s$sample) > 0)
   expect_lt(elapsed, 1)
+})
+
+## The fixed size at a large boundary tolerance
+##
+## A value within eps of 0 or 1 is set to that number, which moves up to
+## eps of mass. The last unit left carried the sum of those moves and was
+## drawn as a Bernoulli on it, so the size was missed with that chance:
+## 2 draws in 50 at eps = 1e-6 and N = 40,000. It now goes to the nearer
+## boundary, which completes the size while the moves sum to less than
+## one half.
+
+test_that("lpm2 keeps its size at the largest eps on a large frame", {
+  skip_on_cran()
+  # Dyadic, so the sum is exact: 2^15 - 1 units just above 0.5
+  N <- 2^15
+  d <- 2^-21
+  pik <- c(rep(0.5 + d, N - 1), 0.5 - (N - 1) * d)
+  expect_identical(sum(pik), N / 2)
+  expect_identical(sum(pik), Reduce(`+`, pik))
+  z <- cbind(seq_len(N), 0)
+  # A batch of 300 failed at its 17th draw; each draw failed alone with
+  # chance 0.016
+  set.seed(7)
+  s <- balanced_wor(pik, spread = z, method = "lpm2", eps = 1e-6, nrep = 300L)
+  expect_identical(dim(s$sample), c(as.integer(N / 2), 300L))
+  for (i in 1:40) {
+    set.seed(i)
+    expect_length(
+      balanced_wor(pik, spread = z, method = "lpm2", eps = 1e-6)$sample,
+      N / 2
+    )
+  }
+})
+
+test_that("seeded lpm2 draws at the default eps are unchanged", {
+  # Values drawn before the last unit went to its nearer boundary; the
+  # uniform it used is still drawn, so later replicates keep their stream
+  pik <- c(rep(0.25, 12), rep(0.5, 4))
+  z <- cbind((1:16)^1.5, sqrt(1:16))
+  set.seed(11)
+  expect_identical(balanced_wor(pik, spread = z, method = "lpm2")$sample,
+                   c(2L, 8L, 11L, 14L, 16L))
+  expect_identical(
+    balanced_wor(pik, spread = z, method = "lpm2", nrep = 3L)$sample,
+    matrix(c(3L, 7L, 13L, 14L, 16L, 1L, 7L, 8L, 13L, 14L, 1L, 6L, 11L, 13L,
+             15L), 5L, 3L)
+  )
+})
+
+test_that("an lpm2 draw of the wrong size is refused with its class", {
+  # eps = 0.45 is far beyond the bound. Fifty units at 0.48 sum to 24;
+  # each pair makes 0.96, which is set to 1, so every draw has 25 units
+  local_mocked_bindings(.walk_eps_max = 0.49, .package = "sondage")
+  pik <- rep(0.48, 50)
+  z <- cbind(seq_along(pik), 0)
+  for (nrep in c(1L, 4L)) {
+    set.seed(nrep)
+    e <- tryCatch(
+      balanced_wor(pik, spread = z, method = "lpm2", eps = 0.45, nrep = nrep),
+      error = function(e) e
+    )
+    expect_s3_class(e, c("sondage_error_invalid_sample", "sondage_error"))
+    expect_identical(e$method, "lpm2")
+    expect_identical(e$expected, 24L)
+    expect_identical(e$realized, 25L)
+    expect_identical(e$replicate, if (nrep == 1L) NA_integer_ else 1L)
+    expect_match(conditionMessage(e), "25 units, expected 24")
+    expect_match(conditionMessage(e), "eps = 0.45")
+  }
 })

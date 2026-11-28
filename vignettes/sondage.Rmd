@@ -15,11 +15,6 @@ knitr::opts_chunk$set(
 )
 ```
 
-```{r setup, echo = FALSE}
-library(sondage)
-set.seed(1)
-```
-
 ## Overview
 
 `sondage` provides fast implementations of survey sampling algorithms for finite populations. Every sampling function returns a *design object* that carries the selected sample alongside the design metadata (inclusion probabilities or expected hits, sample size, method). A set of generics then operates on these objects to compute quantities needed for variance estimation.
@@ -28,13 +23,13 @@ For the full object contract and field definitions, see `?sondage_sample`.
 
 For without-replacement designs, the stored `pik` vector is the design-defining target inclusion probability vector. For methods with exact first-order guarantees, this equals the true first-order inclusion probabilities. For order-sampling methods such as `sps` and `pareto`, the stored vector remains the target `pik`, while the true finite-population first-order inclusion probabilities are only approximately equal to that target.
 
-The five entry-point functions are organized by two dimensions, plus a dedicated dispatcher for balanced sampling:
+The six entry-point functions are organized by two dimensions, plus dedicated dispatchers for balanced sampling:
 
 |                | Without replacement | With replacement |
 |----------------|---------------------|------------------|
 | Equal prob.    | `equal_prob_wor()`  | `equal_prob_wr()`  |
 | Unequal prob.  | `unequal_prob_wor()`| `unequal_prob_wr()`|
-| Balanced       | `balanced_wor()`    |                    |
+| Balanced       | `balanced_wor()`    | `balanced_wr()`    |
 
 ## Equal probability sampling
 
@@ -44,6 +39,7 @@ The simplest case: draw `n` units from a population of size `N` with equal proba
 
 ```{r}
 library(sondage)
+set.seed(1)
 s <- equal_prob_wor(N = 50, n = 5)
 s
 ```
@@ -62,7 +58,7 @@ s_sys <- equal_prob_wor(N = 50, n = 5, method = "systematic")
 s_sys
 ```
 
-Bernoulli sampling selects each unit independently with probability `p = n/N`, producing a random sample size. The parameter `n` is the expected sample size not the realized sample size.
+Bernoulli sampling selects each unit independently with probability `p = n/N`, producing a random sample size. The parameter `n` is the expected sample size, not the realized sample size.
 
 ```{r}
 s_ber <- equal_prob_wor(N = 50, n = 5, method = "bernoulli")
@@ -179,6 +175,18 @@ table(strata[s_strat$sample])
 
 Joint inclusion probabilities for the cube use the high-entropy approximation. It depends only on `pik`, so it ignores strata and balancing constraints, and it can give a positive probability to a pair that a stratified design excludes.
 
+### Balanced sampling with replacement
+
+`balanced_wr()` draws a sample with replacement whose hit counts $n_k$ balance the Hansen-Hurwitz estimates of auxiliary totals, $\sum_k n_k x_k / \mu_k \approx \sum_k x_k$, with expected hits $\mu_k$ [@rubin2026]. Each unit first receives the whole part of its expected hits. The flight phase then walks on the fractional parts with no upper bound, so a value may pass 1 and its whole part is added to the unit's hits. The landing phase is that of `balanced_wor()`.
+
+```{r}
+hits_bal <- expected_hits(c(10, 20, 5, 40, 25, 30), n = 4)
+s_wr <- balanced_wr(hits_bal, aux = matrix(c(10, 20, 5, 40, 25, 30)))
+s_wr$hits
+```
+
+The design is not of minimum replacement, since a unit can receive more hits than the ceiling of its expected hits. With `strata`, the three phases of the stratified cube run in the same with-replacement mode, so each stratum receives exactly its expected number of hits when that number is whole. `joint_expected_hits()` is not available for the design in this version.
+
 ### Balanced sampling with inequalities
 
 The cube method also accepts linear inequality constraints through `bounds = list(B, lower, upper)` [@tripet2026]. These constrain raw realized-sample sums, $\mathtt{lower}_j \leq \sum_{k \in S} B_{kj} \leq \mathtt{upper}_j$, while preserving the supplied first-order inclusion probabilities. A common use is to keep category counts between the integers immediately below and above their expectations:
@@ -203,7 +211,7 @@ colSums(B[s_control$sample, , drop = FALSE])
 
 ### Spatially balanced sampling
 
-It's possible to select well-spread, spatially balanced samples using `lpm2` [local pivotal method 2, @grafstrom2012] and `scps` [spatially correlated Poisson sampling, @grafstrom2012scps].
+It is possible to select well-spread, spatially balanced samples using `lpm2` [local pivotal method 2, @grafstrom2012] and `scps` [spatially correlated Poisson sampling, @grafstrom2012scps].
 
 
 ```{r}
@@ -238,6 +246,35 @@ s2 <- balanced_wor(pik_spatial, spread = burdened, method = "scps", prn = 1 - u)
 intersect(s1$sample, s2$sample)
 ```
 
+### Checking balance
+
+`sample_balance()` measures how closely a realized sample reproduces known population quantities. With `aux`, it compares the estimate of each auxiliary total with the true total. With `spread`, it computes the local balance measure of @prentius2024 or the Voronoi measure of @stevens2004, and smaller values mean better spatial balance. The variables need not be those the sampler used, so the same call measures any design.
+
+```{r}
+sample_balance(s_bal, aux = x)
+sample_balance(s_lpm2, spread = coordinates, measure = c("local", "voronoi"))
+```
+
+A cube design also records what its landing phase did, in `$balance`: the balancing columns that `condition_aux` kept, the constraints the landing stopped enforcing, and the number of units it decided. A constraint the landing never relaxed holds exactly over the units that can be selected, those with positive `pik`. It does not reach a variable's frame total when the variable is nonzero on units at `pik = 0`, and `sample_balance()`, which compares with the frame total, shows that gap as well as those of the relaxed constraints.
+
+```{r}
+s_bal$balance
+```
+
+Neither measure has a fixed scale. A design is judged against another one on the same frame, through its mean over replicates.
+
+```{r}
+lpm_reps <- balanced_wor(
+  pik_spatial,
+  spread = coordinates,
+  method = "lpm2",
+  nrep = 500
+)
+srs_reps <- equal_prob_wor(16, 4, nrep = 500)
+mean(sample_balance(lpm_reps, spread = coordinates)$spatial$value)
+mean(sample_balance(srs_reps, spread = coordinates)$spatial$value)
+```
+
 ## Design queries
 
 Once you have a design object, generics compute the quantities needed for variance estimation.
@@ -252,7 +289,7 @@ pikl <- joint_inclusion_prob(s)
 pikl
 ```
 
-The diagonal holds the first-order probabilities $\pi_i$ and the off-diagonal entries are $\pi_{ij} = P(i \in S \text{ and } j \in S)$. For `sps` and `pareto`, the approximation is built from the stored target `pik` vector, not from unknown exact finite-population first-order inclusion probabilities.
+The diagonal holds the first-order probabilities $\pi_i$ and the off-diagonal entries are $\pi_{ij} = P(i \in S \text{ and } j \in S)$. For the exact joints of `cps`, `sampford`, `systematic` and `brewer` with two draws, these are the probabilities the design realizes, which equal `pik` to the calibration tolerance of `cps` (1e-9) or to the rounding of `sum(pik)`. For `sps` and `pareto`, the approximation is built from the stored target `pik` vector, not from unknown exact finite-population first-order inclusion probabilities.
 
 ### Joint expected hits (WR)
 
@@ -265,7 +302,7 @@ joint_expected_hits(s_wr)
 
 ### Submatrices for large populations
 
-By default, `joint_inclusion_prob()` and `joint_expected_hits()` return the full N x N matrix, which is prohibitive when N > 10,000 (~0.8 GB). In practice, variance estimators only need the submatrix for sampled units. The `sampled_only = TRUE` argument returns this n x n submatrix directly:
+By default, `joint_inclusion_prob()` and `joint_expected_hits()` return the full N x N matrix, which is refused when N > 10,000 (it would take about 0.8 GB). In practice, variance estimators only need the submatrix for sampled units. The `sampled_only = TRUE` argument returns this n x n submatrix directly:
 
 ```{r}
 pik_large <- inclusion_prob(runif(500), n = 10)
@@ -303,7 +340,7 @@ sampling_cov(s, weighted = TRUE)
 
 ## Batch sampling
 
-All five dispatchers accept an `nrep` parameter for drawing multiple independent samples in one call, useful for simulation studies. The result is always a design object (the same class as `nrep = 1`) but with `$sample` holding all replicates:
+All six dispatchers accept an `nrep` parameter for drawing multiple independent samples in one call, useful for simulation studies. The result is always a design object (the same class as `nrep = 1`) but with `$sample` holding all replicates:
 
 ```{r}
 sim <- equal_prob_wor(N = 50, n = 5, nrep = 4)
@@ -328,13 +365,13 @@ props <- data.frame(
     "CPS", "Brewer", "Sampford", "Systematic PPS", "Poisson",
     "SPS", "Pareto",
     "Chromy", "Multinomial", "Systematic PPS (MR)",
-    "Cube", "LPM2", "SCPS"
+    "Cube", "LPM2", "SCPS", "Cube WR"
   ),
   Type = c(
     rep("EP WOR", 3), "EP WR",
     rep("UP WOR", 7),
     rep("UP WR", 3),
-    rep("Balanced", 3)
+    rep("Balanced", 3), "Balanced WR"
   ),
   `Fixed n` = c(
     "Yes", "Yes", "No",
@@ -342,7 +379,7 @@ props <- data.frame(
     "Yes", "Yes", "Yes", "Yes", "No",
     "Yes", "Yes",
     "Yes", "Yes", "Yes",
-    "Yes", "Yes", "Yes"
+    "Yes**", "Yes", "Yes", "Yes**"
   ),
   `Exact design marginals?` = c(
     "Yes", "Yes", "Yes",
@@ -350,28 +387,30 @@ props <- data.frame(
     "Yes", "Yes", "Yes", "Yes", "Yes",
     "Target only*", "Target only*",
     "Yes", "Yes", "Yes",
-    "Yes", "Yes", "Yes"
+    "Yes", "Yes", "Yes", "Yes"
   ),
-  `Joint probs` = c(
+  `Joint quantities` = c(
     "Exact", "Exact (zeros)", "Exact",
     "Exact",
-    "Exact", "HE approx", "Exact", "Exact (zeros)", "Exact",
+    "Exact", "Exact if n = 2, else HE", "Exact", "Exact (zeros)", "Exact",
     "HE approx", "HE approx",
-    "Simulated", "Exact", "Exact (zeros)",
-    "HE approx", "Not available", "Not available"
+    "Exact", "Exact", "Exact (zeros)",
+    "HE approx", "Not available", "Not available", "Not available"
   ),
   check.names = FALSE
 )
 knitr::kable(props, align = "llccl",
   caption = paste(
     "HE approx = high-entropy approximation (Brewer & Donadio, 2003).",
-    "For WOR methods, design marginals are first-order inclusion probabilities pi_k,",
-    "and for WR methods, they are expected hits E(N_k).",
+    "For WOR methods, design marginals are first-order inclusion probabilities pi_k",
+    "and joint quantities are joint inclusion probabilities pi_kl.",
+    "For WR methods, they are expected hits E(n_k) and joint expected hits E(n_k n_l).",
     "Target only* = the stored design-defining pik is the target vector.",
     "For sps and pareto the true finite-population first-order probabilities",
     "are only approximately equal to that target, with the discrepancy",
     "vanishing asymptotically.",
-    "Simulated = Monte Carlo via nsim parameter."
+    "Yes** = fixed unless strata are given whose pik (or hits) do not sum",
+    "to whole numbers; the cube then has a random size and no joint quantities."
   )
 )
 ```
@@ -394,8 +433,14 @@ for such pairs. Consider successive-differences, Hartley-Rao, or replication met
 
 #### Chromy
 
-Pairwise expectations $E(n_i n_j)$ are estimated by Monte Carlo
-simulation in `joint_expected_hits()` (controlled by `nsim`, default 10 000).
+Each unit receives the whole part of its expected hits with certainty, and
+Chromy's sequential procedure, started at a random unit of the circular
+list, selects among the fractional parts. @chauvet2021 shows that this
+randomized procedure is equivalent to ordered pivotal sampling and gives its
+joint selection probabilities in closed form. `joint_expected_hits()`
+computes the pairwise expectations $E(n_i n_j)$ from them exactly, without
+simulation. Every pair of units below one expected hit has a positive
+entry, except when only one unit is drawn among the fractional parts.
 
 #### Systematic PPS with minimum replacement
 
@@ -412,7 +457,7 @@ Both methods preserve exact first-order inclusion probabilities and spread the s
 ### Choosing a method
 
 - **CPS**: Use when exactness matters more than speed. It is the maximum-entropy fixed-size unequal-probability design, with exact first- and second-order inclusion probabilities.
-- **Brewer**: Use when you want exact first-order inclusion probabilities with lower computational cost than `cps`, and can work with approximate second-order quantities in `sondage`.
+- **Brewer**: Use when you want exact first-order inclusion probabilities with lower computational cost than `cps`, and can work with approximate second-order quantities in `sondage`. They are exact when two draws remain after the certainty units.
 - **Sampford**: Use for fixed-size PPS with exact first- and second-order inclusion probabilities and fast typical draws.
 - **Systematic**: Use when very fast sampling and ordering or implicit stratification are central, and structural zeros in some joint inclusion probabilities are acceptable (low-entropy).
 - **Systematic PPS with minimum replacement**: Use when a large unit must be able to receive several hits, for instance to keep a fixed second-stage take per hit.
@@ -424,7 +469,7 @@ Both methods preserve exact first-order inclusion probabilities and spread the s
 ### Choosing a variance strategy
 
 - **SYG with exact $\pi_{ij}$**: CPS, Sampford and SRS WOR provide exact joint probabilities. For these fixed-size designs, the Sen-Yates-Grundy variance estimator [@sen1953; @yatesandgrundy1953] is unbiased when every joint inclusion probability is positive, which excludes `n = 1`.
-- **SYG with approximate $\pi_{ij}$**: For Brewer, SPS, Pareto, and cube, joint probabilities use the high-entropy approximation [@brewer2003, eq. 18]. This guarantees symmetry, non-negativity, and $\pi_{ij} \le \min(\pi_i, \pi_j)$, but does *not* satisfy the fixed-size marginal identity $\sum_{j \neq i}\pi_{ij} = (n-1)\pi_i$ exactly. The marginal defect is typically small but can be non-trivial for highly skewed $\pi_k$ vectors when $n$ is small (e.g., $n = 2$). A warning is issued when it exceeds 5% of $n$. For `sps` and `pareto`, this approximation is built from the stored target `pik` vector rather than the unknown exact finite-population first-order probabilities. For the cube, it also ignores strata and balancing constraints, as noted above. Use `method = "cps"` when exact second-order structure is required.
+- **SYG with approximate $\pi_{ij}$**: For Brewer with three draws or more, SPS, Pareto, and cube, joint probabilities use the high-entropy approximation [@brewer2003, eq. 18]. The approximation guarantees symmetry and $\max(0, \pi_i + \pi_j - 1) \le \pi_{ij} \le \min(\pi_i, \pi_j)$, but does *not* satisfy the fixed-size marginal identity $\sum_{j \neq i}\pi_{ij} = (n-1)\pi_i$ exactly. The marginal defect is typically small but can be non-trivial for highly skewed $\pi_k$ vectors when $n$ is small (e.g., $n = 2$). A warning is issued when it exceeds 5% of $n$. For `sps` and `pareto`, this approximation is built from the stored target `pik` vector rather than the unknown exact finite-population first-order probabilities. For the cube, it also ignores strata and balancing constraints, as noted above. Use `method = "cps"` when exact second-order structure is required. Brewer with two draws left after its certainty units has exact joint probabilities and needs none of this.
 - **Independent designs** (Poisson, Bernoulli): The covariance $\Delta_{ij} = 0$ for $i \neq j$, so the variance simplifies to $\text{Var}(\hat{Y}_{HT}) = \sum_i (1 - \pi_i)\, y_i^2 / \pi_i$.
 - **Systematic designs with $\pi_{ij} = 0$**: The SYG estimator is undefined. Use successive-differences, Hartley-Rao approximations, or replication methods.
 - **With-replacement designs** (Chromy, multinomial, systematic PPS with minimum replacement): Use the @hansen1943 estimator, which is design-unbiased for multinomial draws and an approximation, often conservative, for the two minimum-replacement methods, or the generalized Horvitz-Thompson framework of @chromy2009 which unifies WOR and WR variance estimation via `sampling_cov()`.

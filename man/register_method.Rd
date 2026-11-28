@@ -15,7 +15,9 @@ register_method(
   supports_aux = NULL,
   supports_strata = NULL,
   supports_spread = NULL,
-  probabilities = c("unknown", "exact", "approximate")
+  probabilities = c("unknown", "exact", "approximate"),
+  joint_probabilities = NULL,
+  joint_zeros = NULL
 )
 }
 \arguments{
@@ -37,10 +39,11 @@ this method.}
 \item{fixed_size}{Does this method always produce exactly \code{n} units?
 Must be \code{TRUE} for \code{type = "wr"}.}
 
-\item{variance_family}{Optional declaration of how design-based
-variance should be estimated for this method, for downstream
-packages that export designs for variance estimation. One of
-\code{"srs"}, \code{"pps_brewer"}, \code{"poisson"}, \code{"wr"}, or
+\item{variance_family}{Optional declaration of the class of the
+design, which decides how design-based variance may be estimated
+for this method, for downstream packages that export designs for
+variance estimation. One of \code{"srs"}, \code{"pps_brewer"}, \code{"poisson"},
+\code{"wr"}, \code{"systematic"}, \code{"balanced"}, \code{"spatial"}, \code{"pmr"}, or
 \code{"unsupported"}. See \strong{Variance families} below. \code{NULL} (the
 default) means undeclared: consumers fall back on inferring a
 treatment from \code{type} and \code{fixed_size}.}
@@ -99,11 +102,45 @@ The default is deliberately strict: if you have not established
 which tier your method is in, its selection probabilities are
 unknown, and downstream packages that weight estimation by
 \code{1/pik} may refuse to draw with it rather than produce biased
-weights. Sampling through sondage itself is unaffected: the
-declaration describes the method, it never disables it. Like
+weights. The declaration describes the method and never disables
+it. sondage checks one consequence of it on every draw. A unit with
+\code{pik} exactly 1 is in every sample of a design whose inclusion
+probabilities are \code{pik}, so a sample that leaves one out is refused
+for an \code{"exact"} method and draws the warning
+\code{sondage_warning_certainty_missed} for an \code{"approximate"} one. An
+\code{"unknown"} method reads \code{pik} as a weight only, makes no such
+promise, and is not checked. Beyond that, like
 \code{variance_family}, the declaration is an assertion by the method
 author that sondage cannot verify. The package vignette shows
 how to check a first-order contract by simulation.}
+
+\item{joint_probabilities}{How \code{joint_fn} computes the joint inclusion
+probabilities (types \code{"wor"} and \code{"balanced"}) or joint expected hits
+(type \code{"wr"}): \code{"exact"}, \code{"approximate"} (a documented approximation,
+such as the high-entropy one of \code{\link[=he_jip]{he_jip()}}), or \code{"simulated"} (Monte
+Carlo, so the values carry simulation error). \code{"none"} declares that
+the method returns no joint quantities. Without \code{joint_fn}, only
+\code{NULL} or \code{"none"} is accepted, and \code{\link[=method_spec]{method_spec()}} reports \code{"none"}.
+With \code{joint_fn}, \code{NULL} (the default) leaves it undeclared, and
+\code{\link[=method_spec]{method_spec()}} reports \code{NULL}.}
+
+\item{joint_zeros}{Whether a pair of distinct units can have a zero
+joint inclusion probability or zero joint expected hits, which rules
+out variance forms that divide by them. Only pairs whose marginals are
+strictly between 0 and 1 (for type \code{"wr"}, expected hits that are not
+whole) count, in a draw that keeps at least two places for them. A
+draw of size 1, or one place left after the certainty units, forces
+zeros in every design, and those are not counted. For type \code{"wr"} the
+declaration is about total hits, and makes no claim on the extra hits
+of a minimum-replacement design.
+\itemize{
+\item \code{"none"}: no such pair has a zero joint quantity, as for conditional
+Poisson sampling.
+\item \code{"possible"}: some designs of the method have one, as systematic
+sampling does on many frames.
+\item \code{"unknown"}: neither is established. \code{NULL} (the default) is
+reported as \code{"unknown"} by \code{\link[=method_spec]{method_spec()}}.
+}}
 }
 \value{
 Invisible \code{NULL}, called for its side effect.
@@ -133,9 +170,11 @@ method is registered with \code{supports_prn = FALSE}, and \code{sample_fn}
 is not called.}
 \item{Returns}{Integer vector of selected unit indices (1-based).
 Indices are distinct and have length \code{n} for fixed-size methods,
-or varying length for random-size methods. The dispatcher validates
-the type, range, size, and replacement rules before constructing
-the sample object.}
+or varying length for random-size methods. They never include a
+unit with \code{pik} exactly 0, and include every unit with \code{pik}
+exactly 1 (see \code{probabilities}). The dispatcher validates the
+type, range, size, and replacement rules before constructing the
+sample object.}
 }
 
 \strong{\code{sample_fn(hits, n = NULL, prn = NULL, ...)}} (type \code{"wr"})
@@ -147,8 +186,9 @@ values in (0,1)), or \code{NULL}. Supplying \code{prn} is an error when the
 method is registered with \code{supports_prn = FALSE}, and \code{sample_fn}
 is not called.}
 \item{Returns}{Integer vector of \code{n} selected unit indices (1-based),
-with possible repeats. The dispatcher validates the type, range,
-size, and replacement rules before constructing the sample object.}
+with possible repeats and never a unit with \code{hits} exactly 0. The
+dispatcher validates the type, range, size, and replacement rules
+before constructing the sample object.}
 }
 
 \strong{\code{sample_fn(pik, n = NULL, aux = NULL, ...)}} (type \code{"balanced"})
@@ -165,7 +205,10 @@ prepended, so add it yourself if your algorithm needs it
 \item{\code{strata}}{Only when registered with
 \code{supports_strata = TRUE} and the caller supplies \code{strata}:
 an integer vector (length N) of dense stratum labels \code{1:H}.
-Declare it as \code{strata = NULL} in your function signature.}
+Declare it as \code{strata = NULL} in your function signature. When
+the method is fixed-size and every stratum's \code{pik} sum to a whole
+number, it must select \code{round(sum(pik[strata == h]))} units in
+each stratum \code{h}, and \code{\link[=balanced_wor]{balanced_wor()}} checks each stratum.}
 \item{\code{spread}}{Only when registered with
 \code{supports_spread = TRUE} and the caller supplies \code{spread}:
 a numeric matrix (N x d, double) of spatial coordinates (or
@@ -176,7 +219,9 @@ the caller supplies \code{prn}: permanent random numbers (numeric
 vector length N, values in (0,1)). Declare it as \code{prn = NULL} in
 your function signature.}
 \item{Returns}{Integer vector of distinct selected unit indices
-(1-based). The dispatcher validates the returned indices.}
+(1-based), never a unit with \code{pik} exactly 0, and every unit with
+\code{pik} exactly 1 (see \code{probabilities}). The dispatcher validates
+the returned indices.}
 }
 
 \strong{\code{joint_fn(pik, sample_idx = NULL, ...)}} (optional, types \code{"wor"}
@@ -225,28 +270,44 @@ scheme need different estimators.
 \describe{
 \item{\code{"srs"}}{Equal-probability fixed-size WOR. SRS-style
 variance with a finite population correction. Requires
-\code{fixed_size = TRUE}.}
-\item{\code{"pps_brewer"}}{Fixed-size unequal-probability WOR.
-Brewer's approximation from the marginal inclusion
+\code{type = "wor"} and \code{fixed_size = TRUE}.}
+\item{\code{"pps_brewer"}}{Fixed-size unequal-probability WOR of high
+entropy. Brewer's approximation from the marginal inclusion
 probabilities. Requires \code{fixed_size = TRUE}.}
 \item{\code{"poisson"}}{Random-size WOR with \strong{independent}
 selections (Poisson-type). Exact Poisson linearization.
 Requires \code{type = "wor"} and \code{fixed_size = FALSE}.}
-\item{\code{"wr"}}{With-replacement (or minimum-replacement)
-selection. Hansen-Hurwitz variance, no finite population
-correction. Requires \code{type = "wr"}. It is design-unbiased for
-independent draws such as \code{"multinomial"}, and an approximation,
-often conservative, for minimum-replacement methods such as
-\code{"chromy"} and \code{"systematic_mr"}, whose hits are dependent.}
+\item{\code{"wr"}}{With-replacement selection by independent draws, as
+for \code{"multinomial"}. Hansen-Hurwitz variance, design-unbiased, no
+finite population correction. Requires \code{type = "wr"}.}
+\item{\code{"pmr"}}{Probability minimum replacement: each unit's hits
+are the floor or the ceiling of its expected hits, as for \code{"chromy"}
+and \code{"systematic_mr"}. The hits are dependent, so Hansen-Hurwitz is
+an approximation, often conservative. Requires \code{type = "wr"}.}
+\item{\code{"systematic"}}{One random start along an ordered list, with
+equal or unequal probabilities. The joint inclusion probabilities
+depend on the order and can be zero. Requires \code{type = "wor"} and
+\code{fixed_size = TRUE}.}
+\item{\code{"balanced"}}{Balanced on auxiliary totals, as for the cube
+method, so a residual variance form for balanced sampling applies.
+Requires \code{type = "balanced"}, \code{fixed_size = TRUE}, and
+\code{supports_aux = TRUE}.}
+\item{\code{"spatial"}}{Spread over a space, as for the local pivotal
+method or spatially correlated Poisson sampling, so a local-mean
+variance form applies. Requires \code{type = "balanced"} and
+\code{supports_spread = TRUE}.}
 \item{\code{"unsupported"}}{No linearization treatment is valid.
 Consumers should refuse to linearize and point to replicate
 methods instead. The correct declaration for correlated
 random-size schemes. Always allowed.}
 }
 
-Balanced methods allow only \code{"pps_brewer"} or \code{"unsupported"}:
-balancing constraints couple selections across units, so
-\code{"poisson"} can never hold for them.
+Each type allows only the families that can describe it. Type
+\code{"wor"} allows \code{"srs"}, \code{"pps_brewer"}, \code{"poisson"}, \code{"systematic"},
+and \code{"unsupported"}. Type \code{"wr"} allows \code{"wr"}, \code{"pmr"}, and
+\code{"unsupported"}. Type \code{"balanced"} allows \code{"pps_brewer"}, \code{"balanced"},
+\code{"spatial"}, and \code{"unsupported"}, since balancing constraints couple
+selections across units and \code{"poisson"} can never hold for them.
 
 The declaration is an assertion by the method author, not
 something sondage can verify. \code{"poisson"} in particular asserts

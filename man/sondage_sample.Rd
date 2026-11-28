@@ -20,8 +20,11 @@ sampler returns the units.}
 \item{\verb{$n}}{Sample size. For designs with \verb{$fixed_size = TRUE}, an
 integer equal to the realized sample size. For random-size designs
 (\verb{$fixed_size = FALSE}), a double equal to the expected sample size:
-\code{sum(pik)} for \code{"poisson"} and for registered methods with
-\code{fixed_size = FALSE}, the user-supplied target for \code{"bernoulli"}.}
+\code{sum(pik)} for \code{"poisson"}, for registered methods with
+\code{fixed_size = FALSE}, and for a balanced design whose strata, with
+sums that are not whole, make its size random (\code{\link[=balanced_wor]{balanced_wor()}} with
+the cube or a registered method, \code{\link[=balanced_wr]{balanced_wr()}} with \code{sum(hits)}),
+and the user-supplied target for \code{"bernoulli"}.}
 \item{\verb{$N}}{Population size.}
 \item{\verb{$method}}{Sampling method name.}
 \item{\verb{$fixed_size}}{Whether the sample size is fixed by design.}
@@ -29,10 +32,16 @@ integer equal to the realized sample size. For random-size designs
 
 Without-replacement (\code{"wor"}) objects also contain:
 \describe{
-\item{\verb{$pik}}{Inclusion probability vector. For most methods this
-equals the true first-order probabilities. For \code{"sps"} and
-\code{"pareto"}, this is the target vector.}
+\item{\verb{$pik}}{Inclusion probability vector, as supplied. For most
+methods the design realizes it, exactly or to a rounding-level
+tolerance (see \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}, whose diagonal holds the
+realized values for the exact methods). For \code{"sps"} and \code{"pareto"},
+this is the target vector.}
 }
+
+Cube designs, from \code{balanced_wor(method = "cube")} and \code{\link[=balanced_wr]{balanced_wr()}},
+also contain \verb{$balance}, the record of the landing phase described in
+\code{\link[=balanced_wor]{balanced_wor()}}.
 
 With-replacement (\code{"wr"}) objects also contain:
 \describe{
@@ -51,11 +60,24 @@ or spatially balanced sampling, including cube, LPM2, SCPS, and
 registered methods. Dispatch falls through to \code{unequal_prob} /
 \code{wor} methods unless a \code{balanced}-specific method is defined.}
 \item{\code{c("unequal_prob", "wr", "sondage_sample")}}{Unequal probability, with replacement.}
+\item{\code{c("balanced", "unequal_prob", "wr", "sondage_sample")}}{Balanced
+sampling with replacement, from \code{\link[=balanced_wr]{balanced_wr()}}.}
 }
+}
+\examples{
+set.seed(1)
+s <- unequal_prob_wor(c(0.2, 0.4, 0.6, 0.8), method = "cps")
+s
+class(s)
+s$n
+s$pik
+
 }
 \seealso{
 \code{\link[=equal_prob_wor]{equal_prob_wor()}}, \code{\link[=equal_prob_wr]{equal_prob_wr()}}, \code{\link[=unequal_prob_wor]{unequal_prob_wor()}},
-\code{\link[=unequal_prob_wr]{unequal_prob_wr()}}, \code{\link[=balanced_wor]{balanced_wor()}}, \code{\link[=inclusion_prob]{inclusion_prob()}},
+\code{\link[=unequal_prob_wr]{unequal_prob_wr()}}, \code{\link[=balanced_wor]{balanced_wor()}}, \code{\link[=balanced_wr]{balanced_wr()}},
+\code{\link[=inclusion_prob]{inclusion_prob()}},
 \code{\link[=expected_hits]{expected_hits()}}, \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}, \code{\link[=joint_expected_hits]{joint_expected_hits()}},
-\code{\link[=sampling_cov]{sampling_cov()}}, \code{\link[=print.sondage_sample]{print.sondage_sample()}}
+\code{\link[=sampling_cov]{sampling_cov()}}, \code{\link[=sample_balance]{sample_balance()}}, \link{print.sondage_sample},
+\link{sondage_conditions}
 }

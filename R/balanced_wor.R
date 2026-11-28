@@ -14,8 +14,8 @@
 #'   `sum(pik)` must be an integer to floating-point accuracy. See
 #'   [unequal_prob_wor()] for the exact-0/1 handling of boundary
 #'   values. The target sample size, `sum(pik)`, must be at least 1.
-#' @param aux An optional numeric matrix (N x p) of auxiliary balancing
-#'   variables. Each column defines a balancing constraint. The sample
+#' @param aux An optional numeric matrix or data frame (N x p) of
+#'   auxiliary balancing variables. Each column defines a balancing constraint. The sample
 #'   size constraint is always included automatically and `aux` specifies
 #'   additional variables to balance on.
 #'   When `NULL`, only the sample size is balanced (equivalent to an
@@ -26,7 +26,7 @@
 #'   sample sizes while balancing on `aux`. Requires `sum(pik)` within
 #'   each stratum to be close to an integer for exact sizes. If not, a
 #'   warning is issued and `fixed_size` is set to `FALSE`.
-#' @param spread An optional numeric matrix (N x d) of spatial
+#' @param spread An optional numeric matrix or data frame (N x d) of spatial
 #'   coordinates (or other spreading variables) for well-spread,
 #'   spatially balanced sampling. Required by the built-in `"lpm2"`
 #'   and `"scps"` methods, and supported by methods registered via
@@ -60,13 +60,17 @@
 #'   coordination** below. Cannot be combined with `nrep > 1`.
 #' @param ... Additional arguments passed to methods:
 #'   \describe{
-#'     \item{`eps`}{Boundary tolerance (default `1e-10`): decides when
+#'     \item{`eps`}{Boundary tolerance (default `1e-10`, at most
+#'       `1e-6`): decides when
 #'       an updated \emph{working} probability has numerically reached
 #'       0 or 1 (during the cube flight phase, or during the pivotal
 #'       steps of `"lpm2"` or `"scps"`). It never reclassifies the input.
 #'       Supplied `pik` inside `(0, eps]` or `[1 - eps, 1)` are rejected. Only
 #'       `pik` of exactly 0 or exactly 1 enter the algorithm as
-#'       already-resolved units.}
+#'       already-resolved units. A value within `eps` of 0 or 1 is set to
+#'       it, which moves the unit's inclusion probability by up to `eps`.
+#'       A draw whose size or stratum takes this moved is refused with
+#'       `sondage_error_invalid_sample`.}
 #'     \item{`condition_aux`}{Logical. If `TRUE`, pre-conditions `aux` to
 #'       improve numerical stability with ill-conditioned or collinear
 #'       auxiliary variables (default `FALSE`). Each column is centered and
@@ -96,6 +100,14 @@
 #' during landing). For stratified designs, within-stratum size
 #' constraints are also placed first.
 #'
+#' With `strata`, units left after the flight within each stratum go to a
+#' flight across strata, with one size constraint per stratum that still
+#' has them. A stratum with fewer than `ncol(aux) + 2` undecided units
+#' cannot fly on its own, so many small strata make that flight large:
+#' each step works on a window of about one unit per such stratum, and the
+#' cost grows faster than the square of the number of strata. Merging
+#' small strata keeps such designs fast.
+#'
 #' Joint inclusion probabilities are approximated via the high-entropy
 #' approximation (Brewer & Donadio, 2003). It uses only `pik`, so it ignores
 #' `aux`, `strata`, and `bounds`, and it returns the same matrix as for an
@@ -105,7 +117,10 @@
 #' marginal-defect warning of [joint_inclusion_prob()] does not detect this.
 #' For a stratified or strongly constrained design, prefer Monte Carlo
 #' estimates of the joint probabilities or a variance method suited to
-#' balanced sampling.
+#' balanced sampling. With strata whose `pik` do not sum to whole numbers
+#' the sample size is random, which the approximation cannot represent,
+#' so [joint_inclusion_prob()] and [sampling_cov()] stop with an error of
+#' class `sondage_error_no_joint`.
 #'
 #' @section Inequality constraints:
 #'
@@ -131,7 +146,8 @@
 #' some three-way controlled rounding problems, or continuous-valued
 #' constraints that end the flight phase tight against a boundary,
 #' bounds that provably block the landing phase are relaxed one at a
-#' time, with a warning, and `E(s) = pik` still holds. In other words,
+#' time, with a warning of class `sondage_warning_bounds_relaxed` (see
+#' [sondage_conditions]), and `E(s) = pik` still holds. In other words,
 #' the bounds are guaranteed whenever no relaxation warning is
 #' raised.
 #'
@@ -156,8 +172,10 @@
 #'
 #' Spreading variables should be on comparable scales, since
 #' nearness is plain Euclidean distance in the `spread` columns.
-#' Rescale them (e.g. with [scale()]) when they are not. `"lpm2"` and
-#' `"scps"` use `spread` only: they do not accept `aux`, `strata`, or
+#' Rescale them (e.g. with [scale()]) when they are not. A frame whose
+#' coordinate differences span more than about 300 orders of magnitude
+#' is refused. `"lpm2"` and
+#' `"scps"` use `spread` only, and do not accept `aux`, `strata`, or
 #' `bounds`. To exactly balance covariate totals \emph{and} spread
 #' spatially, register a method that supports both `aux` and `spread`
 #' (for example, a local-cube implementation). Running `"cube"` with
@@ -180,7 +198,8 @@
 #' entropy and no joint-probability approximation is provided:
 #' [joint_inclusion_prob()] errors for these designs. Variance for
 #' well-spread samples is usually estimated with local-neighborhood
-#' estimators (e.g. \enc{Grafström}{Grafstrom} & Schelin, 2014).
+#' estimators (e.g. \enc{Grafström}{Grafstrom} & Schelin, 2014), whose
+#' neighborhoods [spread_neighbors()] returns.
 #'
 #' Both methods are \emph{spread-only}: neither exactly balances the totals
 #' of `aux`. They are dispatched by `balanced_wor()` because "spatially
@@ -195,13 +214,21 @@
 #' the same distance, as with duplicated points, make the tree visit all of
 #' them, and a draw then approaches O(N^2). With more columns
 #' a tree prunes too little and LPM2 scans the undecided units instead, at
-#' O(N^2 * d) per draw. SCPS uses weighted quickselect to
-#' find the distance at which its maximal weights sum to one, avoiding a
-#' full sort of the remaining units at each step. Its expected cost is
-#' O(N^2 * d). Both implementations use O(N) workspace and store no
-#' distance matrix. Units at the cutoff distance share their weight
-#' equally, up to their feasibility bounds, and SCPS sorts that group only
-#' when one of its units cannot take an equal share.
+#' O(N^2 * d) per draw. SCPS gives weight only to the undecided units up
+#' to the distance at which its maximal weights sum to one, so each step
+#' visits the undecided units in increasing distance through the same
+#' k-d tree and stops there. With continuous spreading variables a step
+#' then touches a few units more than the number needed to absorb the
+#' weight, about (1 - p) / p of them when every unit has inclusion
+#' probability p. When many units tie at the cutoff
+#' distance, as with a 0/1 spreading variable, all of them receive weight,
+#' and a step scans the undecided units instead, with weighted quickselect
+#' for the cutoff, at O(N * d). Both routes find the same weights, so a
+#' sample drawn with `prn` does not depend on which one a step takes. Both
+#' implementations use O(N) workspace and store no distance matrix. Units
+#' at the cutoff distance share their weight equally, up to their
+#' feasibility bounds, and SCPS sorts that group only when one of its units
+#' cannot take an equal share.
 #'
 #' @section Sample coordination:
 #'
@@ -238,17 +265,46 @@
 #'   fixed-size designs, or a list of integer vectors when `fixed_size`
 #'   is `FALSE` (e.g., stratified with non-integer per-stratum sizes).
 #'
+#'   A `"cube"` design also has `$balance`, a record of what the algorithm
+#'   did, which the sample alone does not show:
+#'   \describe{
+#'     \item{`aux_used`}{The columns of `aux` the flight phase balanced
+#'       on, as indices into `aux`. All columns unless `condition_aux =
+#'       TRUE` dropped some. Empty when `aux` is `NULL`.}
+#'     \item{`relaxed`}{A logical matrix with one row per balancing
+#'       constraint, `"size"` (the sample size, or the stratum sizes with
+#'       `strata`) and then the columns in `aux_used` (named by the column
+#'       names of `aux`, or `V1`, `V2`, and so on), and one column per
+#'       replicate. An entry is `TRUE` when the landing phase moved without
+#'       enforcing that constraint, in at least one stratum with `strata`.
+#'       A constraint marked `FALSE` holds exactly, up to rounding, over
+#'       the units that can be selected: the estimate equals the total of
+#'       the units with positive `pik` (positive `hits` in
+#'       [balanced_wr()]). A unit at 0 is never selected, so when a
+#'       column is nonzero there the frame total is out of reach, and
+#'       [sample_balance()], which compares with the frame total, shows
+#'       the gap. A constraint marked `TRUE` may still hold, and
+#'       [sample_balance()] measures how far it is from its total. Bounds
+#'       relaxed during landing are reported by their own warning, not
+#'       here.}
+#'     \item{`landing_units`}{An integer vector with, for each replicate,
+#'       the number of units still undecided when the landing phase
+#'       began.}
+#'   }
+#'
+#'   The other components are those of every design. See [sondage_sample].
+#'
 #' @references
 #' Bondesson, L. and Thorburn, D. (2008). A list sequential sampling
 #'   method suitable for real-time sampling. \emph{Scandinavian Journal of
 #'   Statistics}, 35(3), 466-483.
 #'   \doi{10.1111/j.1467-9469.2008.00596.x}
 #'
-#' Deville, J.C. and \enc{Tillé}{Tille}, Y. (1998). Unequal probability
+#' Deville, J.-C. and \enc{Tillé}{Tille}, Y. (1998). Unequal probability
 #'   sampling without replacement through a splitting method.
 #'   \emph{Biometrika}, 85(1), 89-101.
 #'
-#' Deville, J.C. and \enc{Tillé}{Tille}, Y. (2004). Efficient balanced sampling: the
+#' Deville, J.-C. and \enc{Tillé}{Tille}, Y. (2004). Efficient balanced sampling: the
 #'   cube method. \emph{Biometrika}, 91(4), 893-912.
 #'
 #' Chauvet, G. and \enc{Tillé}{Tille}, Y. (2006). A fast algorithm for balanced sampling.
@@ -289,8 +345,9 @@
 #'   Association}, 121(553), 796-806.
 #'   \doi{10.1080/01621459.2025.2550667}
 #'
-#' @seealso [unequal_prob_wor()] for unbalanced designs,
-#'   [inclusion_prob()] to compute inclusion probabilities from size measures.
+#' @seealso [unequal_prob_wor()] for unbalanced designs, [balanced_wr()]
+#'   for balanced sampling with replacement, [inclusion_prob()] to compute
+#'   inclusion probabilities from size measures.
 #'
 #' @examples
 #' # Unequal probability balanced sample
@@ -363,7 +420,7 @@ balanced_wor <- function(
   .stop_if_n_arg(sys.call(), "balanced_wor", "sum(pik)")
   if (.is_method_name(method) && is_registered_method(method)) {
     if (!is.null(bounds)) {
-      stop(
+      .abort(
         "registered balanced methods do not support 'bounds'",
         call. = FALSE
       )
@@ -401,7 +458,7 @@ balanced_wor <- function(
 
   if (method %in% c("lpm2", "scps")) {
     if (!is.null(aux)) {
-      stop(
+      .abort(
         sprintf(
           "method '%s' does not use auxiliary balancing variables; ",
           method
@@ -411,19 +468,19 @@ balanced_wor <- function(
       )
     }
     if (!is.null(strata)) {
-      stop(
+      .abort(
         sprintf("method '%s' does not support 'strata'", method),
         call. = FALSE
       )
     }
     if (!is.null(bounds)) {
-      stop(
+      .abort(
         "'bounds' is only supported by the built-in \"cube\" method",
         call. = FALSE
       )
     }
     if (is.null(spread)) {
-      stop(
+      .abort(
         sprintf("method '%s' requires 'spread' ", method),
         "(a matrix of spatial coordinates or other spreading variables)",
         call. = FALSE
@@ -434,7 +491,7 @@ balanced_wor <- function(
   }
 
   if (!is.null(spread)) {
-    stop(
+    .abort(
       "method 'cube' does not support spatial spreading; ",
       "use method = \"lpm2\", method = \"scps\", or a method registered with ",
       "supports_spread = TRUE",
@@ -442,7 +499,7 @@ balanced_wor <- function(
     )
   }
   if (!is.null(bounds) && !is.null(strata)) {
-    stop(
+    .abort(
       "'bounds' cannot be combined with 'strata'; ",
       "express within-stratum size constraints through 'bounds' ",
       "(with lower = upper) instead",
@@ -492,12 +549,14 @@ balanced_wor <- function(
   ...
 ) {
   N <- length(pik)
-  eps <- .check_eps(eps)
+  eps <- .check_walk_eps(eps)
   .check_cube_eps_classification(pik, eps)
   spread <- .check_cube_aux(spread, N, what = "spread")
   if (ncol(spread) == 0L) {
-    stop("'spread' must have at least one column", call. = FALSE)
+    .abort("'spread' must have at least one column", call. = FALSE)
   }
+  spread <- .scale_spread(spread)
+  attr(spread, "exp2") <- NULL
   n <- as.integer(round(sum(pik)))
   draw <- .spatial_draw_fns[[method]][[
     if (nrep == 1L) "single" else "batch"
@@ -515,6 +574,31 @@ balanced_wor <- function(
     draw_args$prn <- as.double(prn)
   }
   sample_data <- do.call(draw, draw_args)
+  # A large eps can move the size; a batch reports its first wrong one
+  bad <- attr(sample_data, "bad_size", exact = TRUE)
+  attr(sample_data, "bad_size") <- NULL
+  if (is.null(bad) && !is.matrix(sample_data) && length(sample_data) != n) {
+    bad <- c(NA_integer_, length(sample_data))
+  }
+  if (!is.null(bad)) {
+    .abort(
+      sprintf(
+        paste0(
+          "the %s draw%s gave %d units, expected %d. The boundary ",
+          "tolerance eps = %.2g sets a value within eps of 0 or 1 to that ",
+          "number, which moves the size by up to eps per unit. Use a ",
+          "smaller eps (default 1e-10)."
+        ),
+        method,
+        if (is.na(bad[1L])) "" else sprintf(" of replicate %d", bad[1L]),
+        bad[2L], n, eps
+      ),
+      class = "sondage_error_invalid_sample",
+      data = list(method = method, replicate = bad[1L], expected = n,
+                  realized = bad[2L]),
+      call. = FALSE
+    )
+  }
 
   .new_wor_sample(
     sample = sample_data,
@@ -550,6 +634,7 @@ balanced_wor <- function(
   qr_tol <- options$qr_tol
 
   strata_fixed <- TRUE
+  whole <- TRUE
   if (is.null(strata)) {
     X <- .build_cube_aux(
       pik,
@@ -571,7 +656,8 @@ balanced_wor <- function(
     idx <- .warn_relaxed_bounds(idx)
   } else {
     strata_int <- .check_strata(strata, N)
-    strata_fixed <- .check_stratum_sizes(pik, strata_int)
+    whole <- .check_stratum_sizes(pik, strata)
+    strata_fixed <- all(whole)
     X <- .build_cube_aux(
       pik,
       aux,
@@ -589,9 +675,19 @@ balanced_wor <- function(
       as.double(eps)
     )
   }
+  .check_cube_takes(
+    idx,
+    pik,
+    if (!is.null(strata)) strata_int,
+    if (!is.null(strata)) .strata_labels(strata),
+    whole,
+    eps,
+    wr = FALSE
+  )
+  drawn <- .cube_balance(idx, X)
 
   out <- .new_wor_sample(
-    sample = idx,
+    sample = drawn$sample,
     pik = pik,
     n = ifelse(strata_fixed, as.integer(round(sum(pik))), sum(pik)),
     N = N,
@@ -603,7 +699,193 @@ balanced_wor <- function(
   if (!is.null(bounds)) {
     out$bounds <- bounds
   }
+  out$balance <- drawn$balance
   out
+}
+
+#' Realized takes of a built-in cube draw
+#'
+#' The walk sets a value within `eps` of a whole number to that number,
+#' which moves every balancing total by up to `eps` per unit, the size
+#' included. Under the bound of `.check_walk_eps()` the drift is far
+#' below one unit on ordinary frames, but it adds up over N, so every
+#' replicate is checked before the design object is built, and `$sample`
+#' and `$hits` always agree with the declared size.
+#'
+#' A stratum whose sum is whole must get exactly that take, whatever the
+#' other strata are, and a stratum whose sum is not whole must get its
+#' floor or its ceiling. The latter is a property of the stratified cube,
+#' which keeps each stratum's size constraint through the flight: over
+#' 24,120 draws of 600 designs (up to 12 strata and 10 auxiliary columns,
+#' WOR and WR) no fractional stratum got another take. The total is
+#' checked when every stratum is whole.
+#'
+#' No N x nrep table is formed for a WOR draw, which made a sparse batch
+#' dense: the sizes come from `length()`, `lengths()` or `nrow()`, and
+#' the stratum takes from the codes of the drawn units.
+#'
+#' @param drawn The C result before `.cube_balance()`: unit indices for
+#'   WOR (a vector, an n x nrep matrix or a list of vectors), hit counts
+#'   for WR (a vector or an N x nrep matrix). A WOR batch reports a
+#'   replicate of the wrong size in attribute `bad_size`, since it cannot
+#'   fill its column.
+#' @param chance `pik` or `hits`.
+#' @param strata_int Dense stratum codes, or `NULL`.
+#' @param labels The caller's stratum labels in code order.
+#' @param whole `TRUE` without strata, else the per-stratum result of
+#'   `.check_stratum_sizes()`.
+#' @noRd
+.check_cube_takes <- function(drawn, chance, strata_int, labels, whole,
+                              eps, wr) {
+  noun <- if (wr) "hits" else "units"
+  fail <- function(replicate, detail, data) {
+    .abort(
+      sprintf(
+        paste0(
+          "the cube draw%s gave %s. The boundary tolerance eps = %.2g sets ",
+          "a value within eps of a whole number to that number, which ",
+          "moves the balancing totals, the size included. Use a smaller ",
+          "eps (default 1e-10)."
+        ),
+        if (is.na(replicate)) "" else sprintf(" of replicate %d", replicate),
+        detail,
+        eps
+      ),
+      class = "sondage_error_invalid_sample",
+      data = c(list(method = "cube", replicate = replicate), data),
+      call. = FALSE
+    )
+  }
+  n <- as.integer(round(sum(chance)))
+  bad <- attr(drawn, "bad_size", exact = TRUE)
+  if (!is.null(bad)) {
+    fail(bad[1L], sprintf("%d %s, expected %d", bad[2L], noun, n),
+         list(expected = n, realized = bad[2L]))
+  }
+  one <- !is.list(drawn) && !is.matrix(drawn)
+  nrep <- if (is.list(drawn)) length(drawn) else if (one) 1L else ncol(drawn)
+
+  if (wr) {
+    counts <- matrix(drawn, ncol = nrep)
+    totals <- colSums(counts)
+  } else {
+    totals <- if (is.list(drawn)) {
+      lengths(drawn)
+    } else if (one) {
+      length(drawn)
+    } else {
+      rep.int(nrow(drawn), nrep)
+    }
+  }
+
+  if (all(whole)) {
+    off <- which(totals != n)
+    if (length(off)) {
+      j <- off[1L]
+      fail(if (one) NA_integer_ else j,
+           sprintf("%d %s, expected %d", totals[j], noun, n),
+           list(expected = n, realized = as.integer(totals[j])))
+    }
+  }
+  if (is.null(strata_int)) {
+    return(invisible(drawn))
+  }
+  H <- length(labels)
+  sums <- as.numeric(rowsum(chance, strata_int, reorder = TRUE))
+  lo <- ifelse(whole, round(sums), floor(sums))
+  hi <- ifelse(whole, round(sums), ceiling(sums))
+  # Takes of the replicates `first`, `first + 1`, ..., one column each
+  check <- function(per, first) {
+    wrong <- per < lo | per > hi
+    cols <- which(colSums(wrong) > 0L)
+    if (!length(cols)) {
+      return(invisible(NULL))
+    }
+    j <- cols[1L]
+    miss <- which(wrong[, j])
+    shown <- utils::head(miss, 5L)
+    allowed <- ifelse(lo == hi, sprintf("%d", as.integer(lo)),
+                      sprintf("%d or %d", as.integer(lo), as.integer(hi)))
+    fail(
+      if (one) NA_integer_ else first + j - 1L,
+      sprintf(
+        "the wrong number of %s in %d strata (%s%s)",
+        noun,
+        length(miss),
+        paste(sprintf("stratum %s: %d, expected %s", labels[shown],
+                      as.integer(per[shown, j]), allowed[shown]),
+              collapse = "; "),
+        if (length(miss) > 5L) {
+          sprintf("; and %d more", length(miss) - 5L)
+        } else {
+          ""
+        }
+      ),
+      list(strata = labels[miss], expected = as.integer(lo[miss]),
+           expected_max = as.integer(hi[miss]),
+           realized = as.integer(per[miss, j]))
+    )
+  }
+  if (wr) {
+    check(rowsum(counts, strata_int, reorder = TRUE), 1L)
+    return(invisible(drawn))
+  }
+  # Tabulated by blocks, since one table for all replicates can overflow
+  block <- max(1L, .take_block %/% H)
+  for (a in seq.int(1L, nrep, by = block)) {
+    b <- min(nrep, a + block - 1L)
+    units <- if (is.list(drawn)) {
+      unlist(drawn[a:b], use.names = FALSE)
+    } else if (one) {
+      drawn
+    } else {
+      drawn[, a:b]
+    }
+    reps <- rep.int(seq_len(b - a + 1L), totals[a:b])
+    per <- matrix(
+      tabulate(strata_int[units] + H * (reps - 1L), nbins = H * (b - a + 1L)),
+      nrow = H
+    )
+    check(per, a)
+  }
+  invisible(drawn)
+}
+
+#' Cells of the stratum-by-replicate table `.check_cube_takes()` holds
+#' at a time (16 MB of integers)
+#'
+#' @noRd
+.take_block <- 4194304L
+
+#' Largest boundary tolerance of the balanced walks
+#'
+#' The cube, `lpm2` and `scps` set a working value within `eps` of 0 or 1
+#' to that value. The step before it is a martingale move and the snap is
+#' not, so each snap moves the unit's inclusion probability or expected
+#' hit by up to `eps`. The bound keeps that below 1e-6 per unit.
+#'
+#' @noRd
+.walk_eps_max <- 1e-6
+
+#' @noRd
+.check_walk_eps <- function(eps) {
+  eps <- .check_eps(eps)
+  if (eps > .walk_eps_max) {
+    .abort(
+      sprintf(
+        paste0(
+          "'eps' must be at most %g for a balanced draw, got %.3g. The walk ",
+          "sets a value within eps of 0 or 1 to that value, which moves a ",
+          "unit's inclusion probability or expected hit by up to eps. The ",
+          "default is 1e-10."
+        ),
+        .walk_eps_max,
+        eps
+      ),
+      call. = FALSE
+    )
+  }
+  eps
 }
 
 #' Reject pik values that the flight-phase tolerance would reclassify.
@@ -615,10 +897,27 @@ balanced_wor <- function(
 #' the design and breaking the fixed-size contract, so it is rejected.
 #'
 #' @noRd
-.check_cube_eps_classification <- function(pik, eps) {
+.check_cube_eps_classification <- function(pik, eps, what = "pik") {
   bad <- (pik > 0 & pik <= eps) | (pik >= 1 - eps & pik < 1)
+  if (any(bad) && what == "hits") {
+    # balanced_wr() passes the fractional parts of the expected hits
+    .abort(
+      sprintf(
+        paste0(
+          "%d value(s) of 'hits' have a fractional part within eps = %.2g ",
+          "of 0 or 1 without being a whole number. 'eps' is the boundary ",
+          "tolerance of the walk, not a rounding rule. Round those values ",
+          "yourself or use a smaller eps."
+        ),
+        sum(bad),
+        eps
+      ),
+      class = "sondage_error_invalid_hits",
+      call. = FALSE
+    )
+  }
   if (any(bad)) {
-    stop(
+    .abort(
       sprintf(
         paste0(
           "%d 'pik' value(s) lie within eps = %.2g of 0 or 1 without being ",
@@ -630,6 +929,7 @@ balanced_wor <- function(
         sum(bad),
         eps
       ),
+      class = "sondage_error_invalid_pik",
       call. = FALSE
     )
   }
@@ -643,13 +943,14 @@ balanced_wor <- function(
   pik,
   eps = NULL,
   condition_aux = NULL,
-  qr_tol = NULL
+  qr_tol = NULL,
+  what = "pik"
 ) {
   if (is.null(eps)) {
     eps <- 1e-10
   }
-  eps <- .check_eps(eps)
-  .check_cube_eps_classification(pik, eps)
+  eps <- .check_walk_eps(eps)
+  .check_cube_eps_classification(pik, eps, what = what)
   condition_aux <- if (is.null(condition_aux)) {
     FALSE
   } else {
@@ -660,7 +961,7 @@ balanced_wor <- function(
   } else {
     qr_tol <- .check_number(qr_tol, "qr_tol")
     if (qr_tol < 0) {
-      stop("'qr_tol' must be non-negative", call. = FALSE)
+      .abort("'qr_tol' must be non-negative", call. = FALSE)
     }
   }
   list(eps = eps, condition_aux = condition_aux, qr_tol = qr_tol)
@@ -680,59 +981,266 @@ balanced_wor <- function(
   prepend_pik,
   condition_aux = FALSE,
   qr_tol = sqrt(.Machine$double.eps),
-  strata = NULL
+  strata = NULL,
+  active = NULL,
+  ref = "pik"
 ) {
   pik_d <- as.double(pik)
+  # "aux_used" and "aux_labels" feed $balance; the C code ignores them
+  labeled <- function(X, used, labels) {
+    structure(X, aux_used = as.integer(used), aux_labels = labels)
+  }
 
   if (is.null(aux)) {
-    if (prepend_pik) {
-      return(matrix(pik_d, ncol = 1))
+    X <- if (prepend_pik) {
+      matrix(pik_d, ncol = 1)
+    } else {
+      matrix(0, nrow = N, ncol = 0)
     }
-    return(matrix(0, nrow = N, ncol = 0))
+    return(labeled(X, integer(0), character(0)))
   }
 
-  aux <- .check_cube_aux(aux, N)
+  aux <- .check_cube_aux(aux, N, ref = ref)
+  labels <- colnames(aux)
+  if (is.null(labels)) {
+    labels <- paste0("V", seq_len(ncol(aux)))
+  }
+  used <- seq_len(ncol(aux))
+  aux <- .scale_cube_aux(aux, pik_d, active)
 
   if (isTRUE(condition_aux) && ncol(aux) > 0L) {
-    aux <- .condition_cube_aux(aux, pik_d, qr_tol = qr_tol, strata = strata)
+    aux <- .condition_cube_aux(aux, pik_d, qr_tol = qr_tol, strata = strata,
+                               active = active)
+    used <- attr(aux, "kept", exact = TRUE)
+    attr(aux, "kept") <- NULL
   }
 
-  if (prepend_pik) {
+  X <- if (prepend_pik) {
     cbind(pik_d, aux, deparse.level = 0)
   } else {
     aux
   }
+  labeled(unname(X), used, labels)
+}
+
+#' Bring spreading variables to a scale on which distances can be squared
+#'
+#' Distances on `spread` are squared Euclidean distances, summed in C. One
+#' power of 2 for all columns keeps the metric and scales every squared
+#' distance exactly, so neighbors and ties are unchanged.
+#'
+#' A `spread` whose nonzero absolute values all lie in `[2^-200, 2^200]`
+#' is returned as given. Otherwise a column that is constant on the rows
+#' read is set to 0, and the exponent `e` is chosen so that the smallest
+#' gap between two values of a column scales to at least 2^-500 and the
+#' largest span of a column to at most `2^500 / sqrt(d)`, with `d` the
+#' number of varying columns. `e = 0` is kept when it fits. The frame is
+#' refused when no exponent fits. A column whose values remain above 2^501
+#' is shifted by its minimum, which is exact there.
+#'
+#' The result is `spread * 2^-e`, up to those shifts, with `e` in attribute
+#' `"exp2"`, so a distance on the result times `2^e` is the distance on
+#' `spread`.
+#'
+#' @param rows The rows the caller reads, or `NULL` for all. A unit
+#'   outside them may leave the range.
+#' @noRd
+.scale_spread <- function(spread, rows = NULL) {
+  read <- if (is.null(rows)) spread else spread[rows, , drop = FALSE]
+  a <- abs(read)
+  m <- max(a)
+  e <- 0
+  if (!(m > 0 && is.finite(m)) ||
+        (m <= 2^200 && min(a[a > 0]) >= 2^-200)) {
+    attr(spread, "exp2") <- e
+    return(spread)
+  }
+
+  lo <- apply(read, 2L, min)
+  hi <- apply(read, 2L, max)
+  vary <- hi > lo
+  spread[, !vary] <- 0
+  if (!any(vary)) {
+    attr(spread, "exp2") <- e
+    return(spread)
+  }
+
+  # log2 of a difference b - a >= 0 that may itself overflow
+  log2_diff <- function(a, b) {
+    if (max(abs(a), abs(b)) < 2^1000) log2(b - a) else log2(b / 2 - a / 2) + 1
+  }
+  l_span <- -Inf
+  l_gap <- Inf
+  for (j in which(vary)) {
+    v <- sort(unique(read[, j]))
+    l_span <- max(l_span, log2_diff(v[1L], v[length(v)]))
+    g <- if (max(abs(v)) < 2^1000) diff(v) else diff(v / 2) * 2
+    l_gap <- min(l_gap, log2_diff(0, min(g)))
+  }
+  e_lo <- ceiling(l_span - 500 + log2(sum(vary)) / 2)
+  e_hi <- floor(l_gap + 500)
+  if (e_lo > e_hi) {
+    .abort(
+      sprintf(
+        paste0(
+          "distances on 'spread' cannot be computed on one scale: the ",
+          "smallest difference between two values of a column is near ",
+          "2^%.0f and the largest near 2^%.0f, more than 2^1000 apart"
+        ),
+        l_gap, l_span
+      ),
+      call. = FALSE
+    )
+  }
+  e <- if (e_lo <= 0 && e_hi >= 0) {
+    0
+  } else {
+    min(max(floor(log2(m)), e_lo), e_hi)
+  }
+  if (e != 0) {
+    spread <- .pow2(spread, -e)
+  }
+  for (j in which(vary)) {
+    if (log2(max(abs(lo[[j]]), abs(hi[[j]]))) - e > 501) {
+      shifted <- spread[, j] - .pow2(lo[[j]], -e)
+      kept <- if (is.null(rows)) shifted else shifted[rows]
+      if (length(unique(kept)) == length(unique(read[, j]))) {
+        spread[, j] <- shifted
+      }
+    }
+  }
+  attr(spread, "exp2") <- e
+  spread
+}
+
+#' `x * 2^e`, with the power applied in two halves
+#'
+#' `2^e` alone overflows or underflows for `e` beyond the exponent range
+#' of a double (about -1074 to 1023), although `x * 2^e` may be in range.
+#' Each half is a representable power of 2 for any `|e|` up to about 2046,
+#' and multiplying by a power of 2 is exact unless the result leaves the
+#' normal range.
+#'
+#' @noRd
+.pow2 <- function(x, e) {
+  h <- e %/% 2
+  x * 2^h * 2^(e - h)
+}
+
+#' Bring each balancing column to a unit scale by a power of 2
+#'
+#' The cube works on `A = aux / pik` and treats a pivot below an absolute
+#' tolerance (1e-12) as zero, so a column on a very small scale would be
+#' taken as satisfied. A balancing equation is
+#' unchanged when its column is multiplied by a constant, and a power of 2
+#' scales `aux / pik` exactly, so the draw keeps the same constraints.
+#' Only a column whose largest `|aux / pik|` over the units the walk moves
+#' lies outside `[2^-20, 2^20]` is rescaled, to bring it into `[1, 2)`.
+#'
+#' The scale is taken over the moving units only (`active`, by default
+#' `0 < pik < 1`), whose entries the walk reads. The
+#' largest ratio is formed on the log scale, so a subnormal `pik` cannot
+#' overflow it. An entry of a unit the walk does not move that the factor
+#' takes out of range is set to 0. The walk and the conditioning never
+#' read it.
+#'
+#' @noRd
+.scale_cube_aux <- function(aux, pik, active = NULL) {
+  if (is.null(active)) {
+    active <- pik > 0 & pik < 1
+  }
+  if (!any(active)) {
+    return(aux)
+  }
+  pa <- pik[active]
+  for (j in seq_len(ncol(aux))) {
+    a <- aux[active, j]
+    nz <- a != 0
+    if (!any(nz)) {
+      next
+    }
+    l <- max(log2(abs(a[nz])) - log2(pa[nz]))
+    if (is.finite(l) && (l < -20 || l > 20)) {
+      # 2^l * 2^-e lies in [1, 2); .pow2() applies the factor in two
+      # halves so that neither overflows when e is near the exponent limits
+      e <- floor(l)
+      aux[, j] <- .pow2(aux[, j], -e)
+      aux[!active & !is.finite(aux[, j]), j] <- 0
+    }
+  }
+  aux
+}
+
+#' Build the $balance element of a cube design and strip the C attributes.
+#'
+#' `sample_data` is the result of a cube entry point: an index vector or an
+#' n x nrep matrix carrying "landing_units" and "landing_relaxed", or a
+#' list of index vectors carrying them one replicate each. `X` is the
+#' matrix from `.build_cube_aux()`. Returns list(sample, balance).
+#'
+#' @noRd
+.cube_balance <- function(sample_data, X) {
+  used <- attr(X, "aux_used", exact = TRUE)
+  labels <- attr(X, "aux_labels", exact = TRUE)
+  parts <- if (is.list(sample_data)) sample_data else list(sample_data)
+  units <- unlist(lapply(parts, attr, "landing_units", exact = TRUE))
+  flags <- do.call(cbind, lapply(parts, attr, "landing_relaxed", exact = TRUE))
+  strip <- function(x) {
+    attr(x, "landing_units") <- NULL
+    attr(x, "landing_relaxed") <- NULL
+    x
+  }
+  sample_data <- if (is.list(sample_data)) {
+    lapply(sample_data, strip)
+  } else {
+    strip(sample_data)
+  }
+  relaxed <- matrix(
+    flags != 0L,
+    nrow = nrow(flags),
+    dimnames = list(c("size", labels[used]), NULL)
+  )
+  list(
+    sample = sample_data,
+    balance = list(
+      aux_used = used,
+      relaxed = relaxed,
+      landing_units = as.integer(units)
+    )
+  )
 }
 
 #' Validate an auxiliary design matrix (balancing or spreading).
 #'
 #' Coerces to a double matrix and checks dimensions and finiteness.
 #' Shared by the built-in cube path and registered balanced methods;
-#' `what` names the argument in error messages ("aux" or "spread").
+#' `what` names the argument in error messages ("aux" or "spread"), and
+#' `ref` the vector whose length is N ("pik", or "hits" for balanced_wr()).
 #'
 #' @noRd
-.check_cube_aux <- function(aux, N, what = "aux") {
+.check_cube_aux <- function(aux, N, what = "aux", ref = "pik") {
   if (!is.matrix(aux)) {
     aux <- as.matrix(aux)
   }
   if (!is.numeric(aux)) {
-    stop(
+    .abort(
       sprintf("'%s' must be a numeric vector or matrix", what),
       call. = FALSE
     )
   }
   if (anyNA(aux) || any(!is.finite(aux))) {
-    stop(
+    .abort(
       sprintf("%s must not contain NA, NaN, or Inf values", what),
       call. = FALSE
     )
   }
   if (nrow(aux) != N) {
-    stop(
+    .abort(
       sprintf(
-        "nrow(%s) = %d does not match length(pik) = %d",
+        "nrow(%s) = %d does not match length(%s) = %d",
         what,
         nrow(aux),
+        ref,
         N
       ),
       call. = FALSE
@@ -757,7 +1265,7 @@ balanced_wor <- function(
     return(list(B = matrix(numeric(0), nrow = N, ncol = 0), r = double(0)))
   }
   if (!is.list(bounds)) {
-    stop(
+    .abort(
       "'bounds' must be a list with elements 'B', 'lower', and 'upper'",
       call. = FALSE
     )
@@ -765,7 +1273,7 @@ balanced_wor <- function(
   required <- c("B", "lower", "upper")
   missing_el <- setdiff(required, names(bounds))
   if (length(missing_el) > 0L) {
-    stop(
+    .abort(
       "'bounds' is missing element(s): ",
       paste(missing_el, collapse = ", "),
       call. = FALSE
@@ -773,7 +1281,7 @@ balanced_wor <- function(
   }
   extra <- setdiff(names(bounds), required)
   if (length(extra) > 0L) {
-    stop(
+    .abort(
       "unknown element(s) in 'bounds': ",
       paste(extra, collapse = ", "),
       call. = FALSE
@@ -783,7 +1291,7 @@ balanced_wor <- function(
   B <- .check_cube_aux(bounds$B, N, what = "bounds$B")
   q <- ncol(B)
   if (q == 0L) {
-    stop("'bounds$B' must have at least one column", call. = FALSE)
+    .abort("'bounds$B' must have at least one column", call. = FALSE)
   }
 
   lower <- bounds$lower
@@ -791,7 +1299,7 @@ balanced_wor <- function(
   for (side in c("lower", "upper")) {
     v <- if (side == "lower") lower else upper
     if (!is.numeric(v) || !is.null(dim(v)) || length(v) != q) {
-      stop(
+      .abort(
         sprintf(
           "'bounds$%s' must be a numeric vector of length ncol(bounds$B) = %d",
           side,
@@ -801,18 +1309,18 @@ balanced_wor <- function(
       )
     }
     if (anyNA(v)) {
-      stop(
+      .abort(
         sprintf("there are missing values in 'bounds$%s'", side),
         call. = FALSE
       )
     }
   }
   if (any(lower > upper)) {
-    stop("'bounds$lower' must be <= 'bounds$upper'", call. = FALSE)
+    .abort("'bounds$lower' must be <= 'bounds$upper'", call. = FALSE)
   }
   no_side <- !is.finite(lower) & !is.finite(upper)
   if (any(no_side)) {
-    stop(
+    .abort(
       "constraint(s) ",
       paste(which(no_side), collapse = ", "),
       " in 'bounds' have no finite bound",
@@ -825,7 +1333,7 @@ balanced_wor <- function(
   infeasible <- (is.finite(upper) & v > upper + 1e-8 * (1 + abs(upper))) |
     (is.finite(lower) & v < lower - 1e-8 * (1 + abs(lower)))
   if (any(infeasible)) {
-    stop(
+    .abort(
       "initial inclusion probabilities violate 'bounds' for constraint(s) ",
       paste(which(infeasible), collapse = ", "),
       "; 'lower <= colSums(B * pik) <= upper' is required",
@@ -842,26 +1350,30 @@ balanced_wor <- function(
 }
 
 #' Warn when the C code had to relax bounds during landing, and strip
-#' the signalling attributes from the result.
+#' the signaling attributes from the result.
 #' @noRd
 .warn_relaxed_bounds <- function(x, nrep = 1L) {
   relaxed <- attr(x, "relaxed", exact = TRUE)
   if (!is.null(relaxed)) {
-    warning(
+    .warn(
       relaxed,
       " bound(s) could not be met exactly and were relaxed during landing",
+      class = "sondage_warning_bounds_relaxed",
+      data = list(relaxed = relaxed),
       call. = FALSE
     )
     attr(x, "relaxed") <- NULL
   }
   relaxed_reps <- attr(x, "relaxed_reps", exact = TRUE)
   if (!is.null(relaxed_reps)) {
-    warning(
+    .warn(
       "bounds were relaxed during landing in ",
       relaxed_reps,
       " of ",
       nrep,
       " replicate(s)",
+      class = "sondage_warning_bounds_relaxed",
+      data = list(replicates = relaxed_reps, nrep = nrep),
       call. = FALSE
     )
     attr(x, "relaxed_reps") <- NULL
@@ -896,14 +1408,20 @@ balanced_wor <- function(
 #' @return Conditioned matrix, possibly with fewer columns.
 #' @noRd
 .condition_cube_aux <- function(aux, pik, qr_tol = sqrt(.Machine$double.eps),
-                                strata = NULL) {
+                                strata = NULL, active = NULL) {
   N <- nrow(aux)
+  # The kept columns are returned as the attribute "kept", their indices
+  # in `aux`, for the $balance element of the design.
+  keep <- function(x, kept) structure(x, kept = as.integer(kept))
   if (N == 0L || ncol(aux) == 0L) {
-    return(aux)
+    return(keep(aux, seq_len(ncol(aux))))
   }
-  active <- pik > 0 & pik < 1
+  # The units the flight moves: 0 < pik < 1, or a fractional expected hit
+  if (is.null(active)) {
+    active <- pik > 0 & pik < 1
+  }
   if (!any(active)) {
-    return(matrix(0, nrow = N, ncol = 0))
+    return(keep(matrix(0, nrow = N, ncol = 0), integer(0)))
   }
 
   # The constant comes from the units the flight moves, so a column that
@@ -925,11 +1443,10 @@ balanced_wor <- function(
     aux_c <- aux - pik * ratio[as.integer(g), , drop = FALSE]
   }
   sdw <- sqrt(pmax(colSums(w * flight(aux_c)^2), 0))
-  # Relative to the column's own size, so rescaling a column cannot drop
-  # it: an absolute cutoff dropped 1e-8 * aux, an independent constraint.
+  # Relative to the column's own size, so rescaling cannot drop a column
   keep_scale <- sdw > qr_tol * rms
   if (!any(keep_scale)) {
-    return(matrix(0, nrow = N, ncol = 0))
+    return(keep(matrix(0, nrow = N, ncol = 0), integer(0)))
   }
   aux_c <- sweep(
     aux_c[, keep_scale, drop = FALSE],
@@ -939,37 +1456,36 @@ balanced_wor <- function(
     check.margin = FALSE
   )
 
+  scaled <- which(keep_scale)
   if (ncol(aux_c) <= 1L) {
-    return(aux_c)
+    return(keep(aux_c, scaled))
   }
-  # LINPACK path: rank-revealing QR that honors `tol` and moves only
-  # near-dependent columns to the end. The LAPACK path ignores `tol` and
-  # always reports full column rank, so it cannot detect dependent
-  # balancing constraints.
+  # LINPACK honors `tol` and reveals the rank; LAPACK ignores `tol`
   q <- qr(flight(aux_c), tol = qr_tol)
   r <- q$rank
   if (r <= 0L) {
-    return(matrix(0, nrow = N, ncol = 0))
+    return(keep(matrix(0, nrow = N, ncol = 0), integer(0)))
   }
-  aux_c[, sort(q$pivot[seq_len(r)]), drop = FALSE]
+  cols <- sort(q$pivot[seq_len(r)])
+  keep(aux_c[, cols, drop = FALSE], scaled[cols])
 }
 
 #' @noRd
 .check_strata <- function(strata, N) {
   if (!is.numeric(strata) || !is.null(dim(strata))) {
-    stop(
+    .abort(
       "'strata' must be a numeric vector of positive integers",
       call. = FALSE
     )
   }
   if (length(strata) != N) {
-    stop(
+    .abort(
       sprintf("length(strata) = %d does not match N = %d", length(strata), N),
       call. = FALSE
     )
   }
   if (anyNA(strata)) {
-    stop("there are missing values in 'strata'", call. = FALSE)
+    .abort("there are missing values in 'strata'", call. = FALSE)
   }
   if (
     any(!is.finite(strata)) ||
@@ -977,23 +1493,39 @@ balanced_wor <- function(
       any(strata != floor(strata)) ||
       any(strata > .Machine$integer.max)
   ) {
-    stop("'strata' values must be positive integers", call. = FALSE)
+    .abort("'strata' values must be positive integers", call. = FALSE)
   }
   strata <- as.integer(strata)
   # Remap to dense 1:H so the C code doesn't over-allocate for sparse labels
   as.integer(factor(strata))
 }
 
-#' Check per-stratum sum(pik). Warns and returns FALSE if any is non-integer.
+#' Labels of the dense stratum codes, in code order
+#'
+#' Code h of `.check_strata()` is the h-th smallest value of `strata`.
+#'
+#' @noRd
+.strata_labels <- function(strata) {
+  as.character(sort(unique(as.integer(strata))))
+}
+
+#' Check per-stratum sums. Warns when one is not a whole number.
+#'
+#' `strata` is the caller's vector after `.check_strata()`, not the dense
+#' codes, so the warning names the strata as the caller wrote them.
 #'
 #' A stratum sum counts as whole within the tolerance `.check_whole_sum()`
 #' applies to the whole of `pik`, scaled by the stratum's own count and
-#' sum. A fixed `1e-4` took a stratum summing to 5e-5 as whole, and the
-#' stratified batch kernel then failed on a draw of the wrong size.
+#' sum.
 #'
-#' @return TRUE if all per-stratum sums are close to an integer, FALSE otherwise.
+#' @param what `"pik"` or `"hits"`, the name the warning uses.
+#' @return A logical vector, one entry per stratum in code order (the
+#'   order of `.strata_labels()`), `TRUE` where the sum is whole. The
+#'   design has a fixed size when all are `TRUE`. The takes of the whole
+#'   strata are fixed whatever the others are.
 #' @noRd
-.check_stratum_sizes <- function(pik, strata, tol = NULL) {
+.check_stratum_sizes <- function(pik, strata, tol = NULL, what = "pik") {
+  strata <- as.integer(strata)
   stratum_sums <- tapply(pik, strata, sum)
   if (is.null(tol)) {
     counts <- tapply(pik, strata, length)
@@ -1002,15 +1534,20 @@ balanced_wor <- function(
   not_int <- abs(stratum_sums - round(stratum_sums)) > tol
   if (any(not_int)) {
     bad <- names(stratum_sums)[not_int]
-    warning(
-      "per-stratum sum(pik) is not close to an integer for stratum ",
+    .warn(
+      sprintf("per-stratum sum(%s) is not close to an integer for stratum ", what),
       paste(bad, collapse = ", "),
-      "; within-stratum sample sizes will not be exact",
+      if (what == "hits") {
+        "; the numbers of hits in those strata will not be fixed"
+      } else {
+        "; within-stratum sample sizes will not be exact"
+      },
+      class = "sondage_warning_stratum_size_not_integer",
+      data = list(strata = bad),
       call. = FALSE
     )
-    return(FALSE)
   }
-  TRUE
+  as.vector(!not_int)
 }
 
 #' @noRd
@@ -1049,10 +1586,12 @@ balanced_wor <- function(
       as.integer(nrep)
     )
     sample_data <- .warn_relaxed_bounds(sample_data, nrep = nrep)
+    whole <- TRUE
     fixed_size <- TRUE
   } else {
     strata_int <- .check_strata(strata, N)
-    fixed_size <- .check_stratum_sizes(pik, strata_int)
+    whole <- .check_stratum_sizes(pik, strata)
+    fixed_size <- all(whole)
     X <- .build_cube_aux(
       pik,
       aux,
@@ -1086,8 +1625,19 @@ balanced_wor <- function(
     }
   }
 
+  .check_cube_takes(
+    sample_data,
+    pik,
+    if (!is.null(strata)) strata_int,
+    if (!is.null(strata)) .strata_labels(strata),
+    whole,
+    eps,
+    wr = FALSE
+  )
+  drawn <- .cube_balance(sample_data, X)
+
   out <- .new_wor_sample(
-    sample = sample_data,
+    sample = drawn$sample,
     pik = pik,
     n = if (fixed_size) as.integer(round(n)) else n,
     N = N,
@@ -1099,5 +1649,6 @@ balanced_wor <- function(
   if (!is.null(bounds)) {
     out$bounds <- bounds
   }
+  out$balance <- drawn$balance
   out
 }

@@ -27,7 +27,34 @@
 #'     Schelin, 2012), and spatially correlated Poisson sampling
 #'     (\enc{Grafström}{Grafstrom}, 2012) for spatially balanced,
 #'     well-spread sampling
+#'   \item [balanced_wr()] - Cube method with replacement (Rubin &
+#'     Chauvet, 2026), with hit counts balanced on auxiliary totals
 #' }
+#'
+#' @section Sample Diagnostics:
+#' \itemize{
+#'   \item [sample_balance()] - Balance of a realized sample on auxiliary
+#'     totals, and spatial balance by the local balance measure (Prentius &
+#'     \enc{Grafström}{Grafstrom}, 2024) or the Voronoi measure (Stevens &
+#'     Olsen, 2004)
+#'   \item [spread_neighbors()] - Nearest sampled neighbors on the
+#'     spreading variables, with the samplers' metric and ties, for
+#'     local-neighborhood variance estimators
+#' }
+#'
+#' @section Custom Methods:
+#' \itemize{
+#'   \item [register_method()] - Add a sampling method to a dispatcher,
+#'     with its capabilities and what it declares for variance estimation
+#'   \item [method_spec()] - The declarations of a built-in or registered
+#'     method
+#'   \item [registered_methods()], [is_registered_method()],
+#'     [unregister_method()] - List, test and remove registered methods
+#' }
+#'
+#' @section Conditions:
+#' Errors and warnings carry classes, listed in [sondage_conditions], so
+#' calling code can test the class instead of the message.
 #'
 #' @section Design Queries:
 #' All sampling functions return objects of class `"sondage_sample"`.
@@ -48,7 +75,8 @@
 #'
 #' \itemize{
 #'   \item [he_jip()] - High-entropy approximation (Brewer &
-#'     Donadio, 2003). Recommended default for most designs.
+#'     Donadio, 2003). Recommended default for high-entropy designs,
+#'     within the limits stated in [joint_inclusion_prob()].
 #'   \item [hajek_jip()] - Hajek (1964) approximation based on
 #'     conditional Poisson (rejective) sampling theory. Simpler
 #'     formula, slightly less accurate.

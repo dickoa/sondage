@@ -111,15 +111,21 @@ SEXP C_cps_single(SEXP pik_sexp) {
     double *w = (double *) R_alloc(N, sizeof(double));
     double *f = (double *) R_alloc(CPS_TABLE_SIZE(N, n_work), sizeof(double));
 
-    double cal_max_diff = 0.0;
-    int    cal_worst_idx = -1;
-    int cal_iters = cps_calibrate(pik_work, N, n_work, w, f, 1e-9, 500,
-                                  &cal_max_diff, &cal_worst_idx);
-    if (cal_iters >= 500) {
-        cps_warn_nonconverge("", 500, 1e-9, cal_max_diff,
-                             pik_valid, N, idx_map);
+    cps_cal_diag cal;
+    cps_calibrate(pik_work, use_complement ? pik_valid : NULL, N, n_work,
+                  w, f, 1e-9, 500, &cal);
+    if (!cal.converged) {
+        /* R warns from it (.cps_check_calibration()) */
+        SEXP dg = PROTECT(cps_diag_sexp(&cal, 1e-9, pik_valid, N, idx_map));
+        setAttrib(result, install("cps_calibration"), dg);
+        UNPROTECT(1);
+        if (cal.degenerate >= 0) {
+            /* No table: nothing is drawn, and R refuses the design */
+            for (int i = out_idx; i < n_total; i++) out[i] = NA_INTEGER;
+            UNPROTECT(1);
+            return result;
+        }
     }
-    (void) cal_worst_idx;
 
     int *sample_idx = (int *) R_alloc(n_work, sizeof(int));
     int *selected_idx = sample_idx;
@@ -208,6 +214,8 @@ SEXP C_cps_design(SEXP pik_sexp) {
 
     double *w_arr = NULL;
     double *f_arr = NULL;
+    cps_cal_diag cal;
+    cal.converged = 1;
 
     if (N > 0 && n_work > 0) {
         double *pik_work = (double *) R_alloc(N, sizeof(double));
@@ -218,16 +226,12 @@ SEXP C_cps_design(SEXP pik_sexp) {
         w_arr = (double *) R_alloc(N, sizeof(double));
         f_arr = (double *) R_alloc(CPS_TABLE_SIZE(N, n_work), sizeof(double));
 
-        double cal_max_diff = 0.0;
-        int    cal_worst_idx = -1;
-        int cal_iters = cps_calibrate(pik_work, N, n_work, w_arr, f_arr,
-                                      1e-9, 500, &cal_max_diff,
-                                      &cal_worst_idx);
-        if (cal_iters >= 500) {
-            cps_warn_nonconverge("", 500, 1e-9, cal_max_diff,
-                                 pik_valid, N, idx_map);
+        cps_calibrate(pik_work, use_complement ? pik_valid : NULL, N,
+                      n_work, w_arr, f_arr, 1e-9, 500, &cal);
+        if (cal.degenerate >= 0) {
+            /* No table was built; R refuses the design before any draw */
+            memset(f_arr, 0, CPS_TABLE_SIZE(N, n_work) * sizeof(double));
         }
-        (void) cal_worst_idx;
     }
 
     SEXP result = PROTECT(allocVector(VECSXP, 10));
@@ -289,6 +293,12 @@ SEXP C_cps_design(SEXP pik_sexp) {
     setAttrib(result, R_NamesSymbol, names);
     SEXP cls = PROTECT(mkString("cps_design"));
     setAttrib(result, R_ClassSymbol, cls);
+    if (!cal.converged) {
+        /* R warns from it (.cps_check_calibration()) */
+        SEXP dg = PROTECT(cps_diag_sexp(&cal, 1e-9, pik_valid, N, idx_map));
+        setAttrib(result, install("cps_calibration"), dg);
+        UNPROTECT(1);
+    }
 
     UNPROTECT(7);
     return result;

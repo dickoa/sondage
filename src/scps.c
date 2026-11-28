@@ -15,9 +15,18 @@
  * the remaining weight as evenly as their bounds permit.
  *
  * Finding the distance at which the cumulative feasible weight reaches one
- * is a weighted-selection problem.  We solve it with randomized three-way
- * quickselect, avoiding a full sort at every step.  A draw therefore costs
- * expected O(N^2 * d) time and O(N) workspace, and stores no distance matrix.
+ * is a weighted-selection problem.  Only the units up to that distance
+ * receive weight, so a step visits the undecided units in increasing
+ * distance through the k-d tree of kdtree_core.h, whole distance groups at
+ * a time, and stops at the first group where the cumulative capacity
+ * reaches one.  With continuous spreading variables a step then touches a
+ * few dozen units instead of the whole pool.  When distances tie over a
+ * large share of the pool, as with a 0/1 spreading variable, every tied
+ * unit receives weight anyway, and the step falls back to the linear scan:
+ * all undecided units, with randomized three-way quickselect for the
+ * cutoff.  Both routes find the same cutoff group and assign the same
+ * weights, up to the order in which capacities are summed.  The linear
+ * scan costs O(N * d) per step and stores no distance matrix.
  *
  * With permanent random numbers u (Grafstrom & Matei, 2018), the method is
  * the list-sequential correlated Poisson scheme of Bondesson & Thorburn
@@ -30,6 +39,7 @@
 
 #include "sampling_core.h"
 #include "spatial_core.h"
+#include "kdtree_core.h"
 #include <R.h>
 #include <Rinternals.h>
 #include <R_ext/Utils.h>
@@ -49,11 +59,30 @@ typedef struct {
 typedef struct {
     SpatialPool pool;
     ScpsCandidate *candidate;
+    /* k-d tree over the units undecided at the start, kept in step with
+     * the pool, and the min-heap of its search */
+    KdTree *tree;
+    double *heap_key;
+    int *heap_item;     /* node index, or -(unit + 1) for a unit */
+    int heap_cap;
+    int linear_hold;    /* steps left on the linear scan after a fallback */
 } ScpsWorkspace;
 
-static void scps_workspace_init(ScpsWorkspace *work, int N) {
+static void scps_workspace_init(ScpsWorkspace *work, int N, const double *prob,
+                                const double *spread, int d) {
     spatial_pool_init(&work->pool, N);
     work->candidate = (ScpsCandidate *)R_alloc(N, sizeof(ScpsCandidate));
+    work->tree = kd_build(spread, N, d, prob);
+    work->heap_cap = work->tree->n_node + N + 1;
+    work->heap_key = (double *)R_alloc(work->heap_cap, sizeof(double));
+    work->heap_item = (int *)R_alloc(work->heap_cap, sizeof(int));
+    work->linear_hold = 0;
+}
+
+/* A unit leaves the pool and the tree together */
+static void scps_remove(ScpsWorkspace *work, int id) {
+    spatial_pool_remove(&work->pool, id);
+    kd_remove(work->tree, id);
 }
 
 static void scps_swap(ScpsCandidate *left, ScpsCandidate *right) {
@@ -109,9 +138,7 @@ static double scps_weighted_cutoff(ScpsCandidate *candidate, int n,
             }
         }
 
-        /* If the lower group alone can carry target, continue there.  The
-         * tolerance only handles a target equal to the lower capacity up to
-         * roundoff; choosing pivot then simply assigns zero to its tie group. */
+        /* If the lower group alone can carry target, continue there */
         double tol = 64.0 * DBL_EPSILON * (1.0 + target);
         if (target < less_capacity - tol) {
             hi = less;
@@ -167,10 +194,7 @@ static void scps_assign_weights(ScpsCandidate *candidate, int n,
 
     int tied = farther - closer;
 
-    /* When every unit of the cutoff group can take an equal share, the
-     * water filling below gives each exactly remaining / tied, so the sort
-     * is skipped.  Ties are the common case with categorical spreading
-     * variables, where the group can hold most of the pool at every step. */
+    /* Equal shares for the whole cutoff group: no sort needed */
     if (tied > 0) {
         double min_capacity = candidate[closer].capacity;
         for (int k = closer + 1; k < farther; k++) {
@@ -216,13 +240,14 @@ static void scps_assign_weights(ScpsCandidate *candidate, int n,
     }
 }
 
-static void scps_settle(SpatialPool *pool, double *prob, int id, double eps) {
+static void scps_settle(ScpsWorkspace *work, double *prob, int id,
+                        double eps) {
     if (prob[id] <= eps) {
         prob[id] = 0.0;
-        spatial_pool_remove(pool, id);
+        scps_remove(work, id);
     } else if (prob[id] >= 1.0 - eps) {
         prob[id] = 1.0;
-        spatial_pool_remove(pool, id);
+        scps_remove(work, id);
     }
 }
 
@@ -231,8 +256,10 @@ static void scps_settle(SpatialPool *pool, double *prob, int id, double eps) {
  * step-unit displacement and the weighted neighbor displacements cancel.
  * Keeping that invariant numerically prevents tiny errors from accumulating
  * until a later maximal-weight system appears infeasible. */
-static int scps_correct_mass(SpatialPool *pool, double *prob, double correction,
-                             double eps, double mass_tolerance) {
+static int scps_correct_mass(ScpsWorkspace *work, double *prob,
+                             double correction, double eps,
+                             double mass_tolerance) {
+    SpatialPool *pool = &work->pool;
     double tolerance = 4.0 * DBL_EPSILON * (1.0 + fabs(correction));
 
     while (fabs(correction) > tolerance && pool->len > 0) {
@@ -255,7 +282,7 @@ static int scps_correct_mass(SpatialPool *pool, double *prob, double correction,
         double actual_change = prob[best_id] - before;
         if (actual_change == 0.0) return fabs(correction) <= mass_tolerance;
         correction -= actual_change;
-        scps_settle(pool, prob, best_id, eps);
+        scps_settle(work, prob, best_id, eps);
     }
 
     return fabs(correction) <= mass_tolerance;
@@ -271,8 +298,9 @@ static int scps_build_candidates(ScpsWorkspace *work, const double *prob,
 
         double distance = 0.0;
         for (int column = 0; column < d; column++) {
-            double delta = spread[id + column * N] -
-                           spread[step_id + column * N];
+            const size_t off = (size_t)column * (size_t)N;
+            double delta = spread[off + (size_t)id] -
+                           spread[off + (size_t)step_id];
             distance += delta * delta;
         }
 
@@ -290,16 +318,145 @@ static int scps_build_candidates(ScpsWorkspace *work, const double *prob,
     return n;
 }
 
+/* Min-heap of the tree search: by key, and a node before a unit at the
+ * same key, so every unit tied at a distance is reached before a farther
+ * one is returned. */
+static int scps_heap_less(const ScpsWorkspace *w, int a, int b) {
+    if (w->heap_key[a] != w->heap_key[b]) {
+        return w->heap_key[a] < w->heap_key[b];
+    }
+    return w->heap_item[a] >= 0 && w->heap_item[b] < 0;
+}
+
+static void scps_heap_swap(ScpsWorkspace *w, int a, int b) {
+    double k = w->heap_key[a];
+    int it = w->heap_item[a];
+    w->heap_key[a] = w->heap_key[b];
+    w->heap_item[a] = w->heap_item[b];
+    w->heap_key[b] = k;
+    w->heap_item[b] = it;
+}
+
+static void scps_heap_push(ScpsWorkspace *w, int *len, double key, int item) {
+    if (*len >= w->heap_cap) error("internal error: SCPS heap overflow");
+    int i = (*len)++;
+    w->heap_key[i] = key;
+    w->heap_item[i] = item;
+    while (i > 0) {
+        int parent = (i - 1) / 2;
+        if (!scps_heap_less(w, i, parent)) break;
+        scps_heap_swap(w, i, parent);
+        i = parent;
+    }
+}
+
+static void scps_heap_pop(ScpsWorkspace *w, int *len) {
+    (*len)--;
+    w->heap_key[0] = w->heap_key[*len];
+    w->heap_item[0] = w->heap_item[*len];
+    int i = 0;
+    for (;;) {
+        int l = 2 * i + 1, r = l + 1, m = i;
+        if (l < *len && scps_heap_less(w, l, m)) m = l;
+        if (r < *len && scps_heap_less(w, r, m)) m = r;
+        if (m == i) break;
+        scps_heap_swap(w, i, m);
+        i = m;
+    }
+}
+
+/* Candidates in increasing distance from step_id, whole distance groups
+ * at a time, until the cumulative capacity reaches one within the
+ * tolerance of scps_weighted_cutoff(); the group where it does is the
+ * cutoff. Distances come from kd_dist(), the same arithmetic as the linear
+ * scan, so the groups are the same. A node's key is its box bound shrunk
+ * by the tree margin, never above the distance of a unit inside it.
+ *
+ * Returns the number of candidates, with the cutoff in *cutoff, or -1
+ * when more than `limit` units were visited, or -2 when the pool ran out
+ * first (the caller then takes the linear scan, which handles a total
+ * capacity below one). */
+static int scps_tree_candidates(ScpsWorkspace *work, const double *prob,
+                                int step_id, double step_prob, int limit,
+                                double *cutoff) {
+    KdTree *t = work->tree;
+    const double *z = t->z;
+    const int N = t->N;
+    const int d = t->d;
+    const double tol = 64.0 * DBL_EPSILON * 2.0;
+    int len = 0;
+    int n = 0;
+    double cum_before = 0.0;  /* capacity of the groups closer than the current */
+    double group_cap = 0.0;
+    double group_dist = -1.0;
+
+    if (t->n_node > 0 && t->node[0].live > 0) {
+        scps_heap_push(work, &len, 0.0, 0);
+    }
+    while (len > 0) {
+        const double key = work->heap_key[0];
+        const int item = work->heap_item[0];
+        scps_heap_pop(work, &len);
+        if (item >= 0) {
+            const KdNode *nd = &t->node[item];
+            if (nd->live == 0) continue;
+            if (nd->left < 0) {
+                for (int i = nd->lo; i < nd->hi; i++) {
+                    const int id = t->perm[i];
+                    if (!t->alive[id] || id == step_id) continue;
+                    scps_heap_push(work, &len,
+                                   kd_dist(z, N, d, id, step_id, R_PosInf),
+                                   -(id + 1));
+                }
+            } else {
+                scps_heap_push(work, &len,
+                               kd_box_bound(t, nd->left, step_id) / t->margin,
+                               nd->left);
+                scps_heap_push(work, &len,
+                               kd_box_bound(t, nd->right, step_id) / t->margin,
+                               nd->right);
+            }
+            continue;
+        }
+        /* A unit at distance key; a farther distance closes the group */
+        if (n > 0 && key != group_dist) {
+            if (1.0 <= cum_before + group_cap + tol) {
+                *cutoff = group_dist;
+                return n;
+            }
+            cum_before += group_cap;
+            group_cap = 0.0;
+        }
+        if (n >= limit) return -1;
+        const int id = -item - 1;
+        const double p = prob[id];
+        const double capacity = fmin((1.0 - p) / step_prob,
+                                     p / (1.0 - step_prob));
+        work->candidate[n].id = id;
+        work->candidate[n].distance = key;
+        work->candidate[n].capacity = capacity;
+        work->candidate[n].weight = 0.0;
+        group_dist = key;
+        group_cap += capacity;
+        n++;
+    }
+    if (n > 0 && 1.0 <= cum_before + group_cap + tol) {
+        *cutoff = group_dist;
+        return n;
+    }
+    return -2;
+}
+
 /* prn is NULL for the random-order design, or the permanent random
  * numbers for the list-sequential one. */
 static int scps_run(double *prob, const double *spread, int N, int d,
                     double eps, const double *prn, ScpsWorkspace *work) {
     spatial_pool_fill(&work->pool, prob, N);
+    kd_reset(work->tree);
+    work->linear_hold = 0;
 
-    /* A fixed-size design cannot honor a pik that misses an integer total,
-     * and the input check admits such a residue.  It stays in the pool
-     * until the last step, where it shortens the capacity of the final
-     * neighbor by about residue / min(p, 1 - p), and where it is dropped. */
+    /* A residue of the pik total stays in the pool until the last step,
+     * where it is dropped */
     double pool_mass = 0.0;
     for (int k = 0; k < work->pool.len; k++) {
         pool_mass += prob[work->pool.list[k]];
@@ -330,29 +487,42 @@ static int scps_run(double *prob, const double *spread, int N, int d,
         }
         double step_prob = prob[step_id];
 
-        int n_candidates = scps_build_candidates(
-            work, prob, spread, N, d, step_id, step_prob
-        );
-
-        double total_capacity = 0.0;
-        for (int k = 0; k < n_candidates; k++) {
-            total_capacity += work->candidate[k].capacity;
+        /* The tree search first, unless a recent step fell back */
+        int n_candidates = -1;
+        double cutoff = 0.0;
+        if (work->linear_hold > 0) {
+            work->linear_hold--;
+        } else {
+            int limit = work->pool.len / 8;
+            if (limit < 64) limit = 64;
+            n_candidates = scps_tree_candidates(
+                work, prob, step_id, step_prob, limit, &cutoff
+            );
+            if (n_candidates == -1) work->linear_hold = 32;
         }
 
-        /* With an integer probability sum this condition follows from the
-         * CPS feasibility bounds.  A mass error e in the pool shortens the
-         * capacities, which are ratios over p or 1 - p, by up to
-         * e / min(p, 1 - p). */
-        double feasibility_tolerance =
-            mass_tolerance / fmin(step_prob, 1.0 - step_prob);
-        if (total_capacity < 1.0 - feasibility_tolerance) {
-            return 0;
-        }
+        if (n_candidates < 0) {
+            n_candidates = scps_build_candidates(
+                work, prob, spread, N, d, step_id, step_prob
+            );
 
-        double cutoff_target = fmin(1.0, total_capacity);
-        double cutoff = scps_weighted_cutoff(
-            work->candidate, n_candidates, cutoff_target, pivot_stream
-        );
+            double total_capacity = 0.0;
+            for (int k = 0; k < n_candidates; k++) {
+                total_capacity += work->candidate[k].capacity;
+            }
+
+            /* Follows from the CPS feasibility bounds when the total is whole */
+            double feasibility_tolerance =
+                mass_tolerance / fmin(step_prob, 1.0 - step_prob);
+            if (total_capacity < 1.0 - feasibility_tolerance) {
+                return 0;
+            }
+
+            double cutoff_target = fmin(1.0, total_capacity);
+            cutoff = scps_weighted_cutoff(
+                work->candidate, n_candidates, cutoff_target, pivot_stream
+            );
+        }
         scps_assign_weights(work->candidate, n_candidates, cutoff);
 
         double u = (prn == NULL) ? unif_rand() : prn[step_id];
@@ -360,7 +530,7 @@ static int scps_run(double *prob, const double *spread, int N, int d,
         double displacement = outcome - step_prob;
         double mass_change = displacement;
         prob[step_id] = outcome;
-        spatial_pool_remove(&work->pool, step_id);
+        scps_remove(work, step_id);
 
         for (int k = 0; k < n_candidates; k++) {
             double weight = work->candidate[k].weight;
@@ -368,24 +538,22 @@ static int scps_run(double *prob, const double *spread, int N, int d,
             int id = work->candidate[k].id;
             double old_prob = prob[id];
             prob[id] -= displacement * weight;
-            scps_settle(&work->pool, prob, id, eps);
+            scps_settle(work, prob, id, eps);
             mass_change += prob[id] - old_prob;
         }
 
         if (!scps_correct_mass(
-                &work->pool, prob, -mass_change, eps, correction_tolerance
+                work, prob, -mass_change, eps, correction_tolerance
             )) {
             return 0;
         }
     }
 
-    /* A lone unresolved probability can only be a rounding residue because
-     * the initial total is an integer and every maximal-weight update keeps
-     * the total fixed. */
+    /* A lone unresolved probability can only be a rounding residue */
     if (work->pool.len == 1) {
         int id = work->pool.list[0];
         prob[id] = (prob[id] >= 0.5) ? 1.0 : 0.0;
-        spatial_pool_remove(&work->pool, id);
+        scps_remove(work, id);
     }
     return 1;
 }
@@ -408,7 +576,7 @@ SEXP C_scps(SEXP pik_sexp, SEXP spread_sexp, SEXP eps_sexp, SEXP prn_sexp) {
     memcpy(prob, REAL(pik_sexp), (size_t)N * sizeof(double));
 
     ScpsWorkspace work;
-    scps_workspace_init(&work, N);
+    scps_workspace_init(&work, N, prob, REAL(spread_sexp), d);
 
     if (prn == NULL) GetRNGstate();
     int feasible = scps_run(prob, REAL(spread_sexp), N, d, eps, prn, &work);
@@ -440,8 +608,9 @@ SEXP C_scps_batch(SEXP pik_sexp, SEXP spread_sexp, SEXP eps_sexp,
     int *out = INTEGER(result);
     double *prob = (double *)R_alloc(N, sizeof(double));
     ScpsWorkspace work;
-    scps_workspace_init(&work, N);
+    scps_workspace_init(&work, N, pik, spread, d);
 
+    int bad[2] = {0, 0};
     GetRNGstate();
     for (int draw = 0; draw < nrep; draw++) {
         if ((draw & 31) == 0) R_CheckUserInterrupt();
@@ -458,14 +627,21 @@ SEXP C_scps_batch(SEXP pik_sexp, SEXP spread_sexp, SEXP eps_sexp,
         int n_selected = sampling_extract_selected(
             prob, N, 0.5, column, n_target
         );
-        if (n_selected != n_target) {
-            PutRNGstate();
-            UNPROTECT(1);
-            error("SCPS batch draw %d produced size %d, expected %d",
-                  draw + 1, n_selected, n_target);
+        /* The first replicate of the wrong size is reported to R, which
+         * raises the classed error, as for the cube */
+        if (n_selected != n_target && bad[0] == 0) {
+            bad[0] = draw + 1;
+            bad[1] = n_selected;
         }
     }
     PutRNGstate();
+    if (bad[0] != 0) {
+        SEXP b = PROTECT(allocVector(INTSXP, 2));
+        INTEGER(b)[0] = bad[0];
+        INTEGER(b)[1] = bad[1];
+        setAttrib(result, install("bad_size"), b);
+        UNPROTECT(1);
+    }
 
     UNPROTECT(1);
     return result;

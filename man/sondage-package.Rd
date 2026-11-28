@@ -6,7 +6,7 @@
 \alias{sondage-package}
 \title{sondage: Survey Sampling Algorithms}
 \description{
-Fast implementations of survey sampling algorithms for single-stage probability sampling from finite populations, written in C. Provides equal probability methods (simple random sampling, systematic, Bernoulli), unequal probability methods (conditional Poisson / maximum entropy, Sampford, Brewer, systematic PPS, Pareto, sequential Poisson, Poisson, Chromy's sequential and systematic PPS with minimum replacement, multinomial), balanced sampling via the cube method, and spatially balanced sampling via the local pivotal method and spatially correlated Poisson sampling. All sampling functions return design objects carrying sample indices, inclusion probabilities, and design metadata. Generics compute joint inclusion probabilities, pairwise expectations, and sampling covariances for variance estimation. Mostly based on algorithms from Tillé (2006, \doi{10.1007/0-387-34240-0}).
+Fast implementations of survey sampling algorithms for single-stage probability sampling from finite populations, written in C. Provides equal probability methods (simple random sampling, systematic, Bernoulli), unequal probability methods (conditional Poisson / maximum entropy, Sampford, Brewer, systematic PPS, Pareto, sequential Poisson, Poisson, Chromy's sequential and systematic PPS with minimum replacement, multinomial), balanced sampling via the cube method, with or without replacement, and spatially balanced sampling via the local pivotal method and spatially correlated Poisson sampling. All sampling functions return design objects carrying sample indices, inclusion probabilities, and design metadata. Generics compute joint inclusion probabilities, pairwise expectations, and sampling covariances for variance estimation. Mostly based on algorithms from Tillé (2006, \doi{10.1007/0-387-34240-0}).
 }
 \section{Unequal Probability Sampling}{
 
@@ -38,7 +38,40 @@ stratification (Chauvet, 2009), the local pivotal method 2
 Schelin, 2012), and spatially correlated Poisson sampling
 (\enc{Grafström}{Grafstrom}, 2012) for spatially balanced,
 well-spread sampling
+\item \code{\link[=balanced_wr]{balanced_wr()}} - Cube method with replacement (Rubin &
+Chauvet, 2026), with hit counts balanced on auxiliary totals
 }
+}
+
+\section{Sample Diagnostics}{
+
+\itemize{
+\item \code{\link[=sample_balance]{sample_balance()}} - Balance of a realized sample on auxiliary
+totals, and spatial balance by the local balance measure (Prentius &
+\enc{Grafström}{Grafstrom}, 2024) or the Voronoi measure (Stevens &
+Olsen, 2004)
+\item \code{\link[=spread_neighbors]{spread_neighbors()}} - Nearest sampled neighbors on the
+spreading variables, with the samplers' metric and ties, for
+local-neighborhood variance estimators
+}
+}
+
+\section{Custom Methods}{
+
+\itemize{
+\item \code{\link[=register_method]{register_method()}} - Add a sampling method to a dispatcher,
+with its capabilities and what it declares for variance estimation
+\item \code{\link[=method_spec]{method_spec()}} - The declarations of a built-in or registered
+method
+\item \code{\link[=registered_methods]{registered_methods()}}, \code{\link[=is_registered_method]{is_registered_method()}},
+\code{\link[=unregister_method]{unregister_method()}} - List, test and remove registered methods
+}
+}
+
+\section{Conditions}{
+
+Errors and warnings carry classes, listed in \link{sondage_conditions}, so
+calling code can test the class instead of the message.
 }
 
 \section{Design Queries}{
@@ -63,7 +96,8 @@ probabilities, useful as \code{joint_fn} arguments to
 
 \itemize{
 \item \code{\link[=he_jip]{he_jip()}} - High-entropy approximation (Brewer &
-Donadio, 2003). Recommended default for most designs.
+Donadio, 2003). Recommended default for high-entropy designs,
+within the limits stated in \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}.
 \item \code{\link[=hajek_jip]{hajek_jip()}} - Hajek (1964) approximation based on
 conditional Poisson (rejective) sampling theory. Simpler
 formula, slightly less accurate.

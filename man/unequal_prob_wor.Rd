@@ -40,8 +40,10 @@ combines the fast rejection construction with
 fallback and draws the smaller of the sample and its complement.
 Typical O(N + n), and O(Nn) in the fallback.}
 \item{\code{"brewer"}}{Brewer's (1975) draw-by-draw method. Fixed
-size, approximate joint probabilities (high-entropy
-approximation, see \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}). O(Nn).}
+size. Joint probabilities are exact when two draws remain after
+the units with \code{pik = 1}, and use the high-entropy approximation
+otherwise, which can be far off for small frames with a \code{pik}
+near 1 (see \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}). O(Nn).}
 \item{\code{"systematic"}}{Systematic PPS. Fixed size, exact joint
 probabilities but \strong{some may be zero} (pairs that never
 co-occur), making the SYG estimator inapplicable. See
@@ -78,8 +80,7 @@ for coordinated repeated sampling.}
 
 \item{...}{Additional arguments passed to methods registered via
 \code{\link[=register_method]{register_method()}}. Built-in methods take no additional
-arguments. The former \code{eps} boundary-trimming argument was
-removed because it silently changed the design.}
+arguments.}
 }
 \value{
 An object of class \code{c("unequal_prob", "wor", "sondage_sample")}.
@@ -94,17 +95,28 @@ double for random-size methods (expected size, \code{sum(pik)}). See
 \description{
 Draws a sample with unequal inclusion probabilities, without replacement.
 }
-\section{Near-certainty inclusion probabilities in CPS}{
+\section{Inclusion probabilities near 0 or 1 in CPS}{
 
-The CPS fixed-point calibration converges geometrically for well-spread
-\code{pik}, but asymptotes at a non-zero defect when some \code{pik} are
-within a few decimal digits of 0 or 1 (e.g. 0.9999). When this happens the
-function emits a "CPS calibration did not reach tolerance" warning
-reporting the achieved \code{max_diff}. The realized first-order
-inclusion probabilities differ from the target by up to \code{max_diff},
-typically 1e-5 or smaller for inputs in the 0.999-range, well within
-Monte Carlo error for most estimators. If the warning is unwanted,
-clip \code{pik} away from 0/1 before calling.
+The CPS calibration meets each \code{pik} to an absolute error of 1e-9,
+except near the bounds, where it works on the scale of the unit. A
+\code{pik} below 1e-3 is met to a relative error of 1e-6, and so is
+\code{1 - pik} for a \code{pik} above \code{1 - 1e-3}, so the weight \code{1 / pik} of a
+rare unit is right to the same order.
+
+When the calibration stops short of these tolerances it warns with
+class \code{sondage_warning_cps_calibration}. The warning gives the largest
+absolute gap between the realized first-order inclusion probabilities
+and \code{pik}, and the unit furthest from its own tolerance, which can be
+another unit. It can arise when \code{pik} sum to \code{n} only to rounding and
+the frame mixes units extremely close to 1 with units near 0, so that
+no design meets all the targets. Clip \code{pik} away from 0 and 1 before
+calling to avoid it.
+
+A design that selects more than half of the units is drawn through its
+complement, where a unit has odds of about \code{1 / pik}. A \code{pik} so small
+that these odds exceed the largest double (a \code{pik} below about 5e-309)
+is refused with an error of class \code{sondage_error_invalid_pik}, in the
+draw and in \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}.
 }
 
 \examples{
@@ -146,7 +158,7 @@ Brewer, K.R.W. (1975). A simple procedure for sampling pi-ps wor.
 Sampford, M.R. (1967). On sampling without replacement with unequal
 probabilities of selection. \emph{Biometrika}, 54(3/4), 499-513.
 
-Grafstrom, A. (2009). Non-rejective implementations of the Sampford
+\enc{Grafström}{Grafstrom}, A. (2009). Non-rejective implementations of the Sampford
 sampling design. \emph{Journal of Statistical Planning and Inference},
 139(6), 2111-2114.
 

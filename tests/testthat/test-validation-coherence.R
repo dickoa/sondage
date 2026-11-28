@@ -20,12 +20,18 @@ test_that("choice errors identify the public argument and hide internal calls", 
   expect_null(conditionCall(err))
 })
 
-test_that("choice validation preserves unambiguous partial matching", {
-  expect_identical(equal_prob_wor(10, 2, method = "sys")$method, "systematic")
-  expect_identical(
-    unequal_prob_wr(c(1, 1), method = "multi")$method,
-    "multinomial"
+test_that("an unambiguous abbreviation still matches, with a warning", {
+  # Abbreviations are deprecated; they keep working for now
+  expect_warning(
+    s <- equal_prob_wor(10, 2, method = "sys"),
+    class = "sondage_warning_partial_match"
   )
+  expect_identical(s$method, "systematic")
+  expect_warning(
+    w <- unequal_prob_wr(c(1, 1), method = "multi"),
+    class = "sondage_warning_partial_match"
+  )
+  expect_identical(w$method, "multinomial")
 })
 
 test_that("documented numeric vectors reject dimensional input", {
@@ -223,4 +229,70 @@ test_that("the systematic_mr kernel refuses expected hits it cannot split", {
   )
   expect_error(.Call(C_up_wr_systematic, c(NaN, 1), 1L), "do not add up")
   expect_error(.Call(C_wr_systematic_jeh, c(Inf, 1), 1L), "do not add up")
+})
+
+## Sizes at the edge of the whole-number tolerance
+##
+## n = 1e-9 is within the tolerance of 0: the positivity test ran before
+## the rounding and a fixed-size design came back empty. The relative
+## tolerance passed one half from about 3.4e7 on, so 100000000.5 was a
+## whole size. Finite hits whose sum is Inf reached a comparison with NaN
+## and failed with a base R error.
+
+test_that("a size that rounds to 0 is refused for a fixed-size design", {
+  checked <- character(0)
+  calls <- list(
+    srs = function(n) equal_prob_wor(5, n),
+    systematic = function(n) equal_prob_wor(5, n, method = "systematic"),
+    srs_batch = function(n) equal_prob_wor(5, n, nrep = 2),
+    wr = function(n) equal_prob_wr(5, n),
+    wr_batch = function(n) equal_prob_wr(5, n, nrep = 2)
+  )
+  for (nm in names(calls)) {
+    expect_error(calls[[nm]](1e-9), "need at least n = 1",
+                 class = "sondage_error")
+    expect_error(calls[[nm]](0), "need at least n = 1",
+                 class = "sondage_error")
+    checked <- c(checked, nm)
+  }
+  expect_setequal(checked, names(calls))
+  # Negative wins over the whole-number test, which wins over zero
+  expect_error(equal_prob_wor(5, -1e-9), "non-negative")
+  expect_error(equal_prob_wor(5, 0.4), "not close to an integer")
+  # A random-size design keeps a tiny expected size
+  expect_identical(equal_prob_wor(5, 1e-9, method = "bernoulli")$n, 1e-9)
+  # A size within the tolerance of a positive whole number is that number
+  expect_identical(equal_prob_wor(5, 2 + 1e-9)$n, 2L)
+})
+
+test_that("the whole-number tolerance stays below one half at any size", {
+  for (n in c(1e8 + 0.5, 1e8 + 0.25, 2e9 + 0.001, 1e6 + 1e-4)) {
+    expect_error(expected_hits(1, n), "not close to an integer",
+                 class = "sondage_error")
+  }
+  expect_error(equal_prob_wor(1e9, 1e8 + 0.5), "not close to an integer")
+  # Rounding of a computed size still passes: one ulp at 2e9 is 2.4e-7
+  expect_identical(expected_hits(1, 2e9 + 4.8e-7), 2e9)
+  expect_identical(expected_hits(1, 3 + 1e-9), 3)
+})
+
+test_that("hits whose sum overflows are refused with the input class", {
+  big <- c(1e308, 1e308)
+  checked <- character(0)
+  calls <- list(
+    chromy = function() unequal_prob_wr(big),
+    multinomial = function() unequal_prob_wr(big, method = "multinomial"),
+    systematic_mr = function() unequal_prob_wr(big, method = "systematic_mr"),
+    cube = function() balanced_wr(big),
+    joint = function() joint_expected_hits(big, method = "chromy")
+  )
+  for (nm in names(calls)) {
+    expect_error(calls[[nm]](), "not finite",
+                 class = "sondage_error_invalid_hits")
+    checked <- c(checked, nm)
+  }
+  expect_setequal(checked, names(calls))
+  # The size measure itself may be that large
+  expect_identical(expected_hits(big, 2), c(1, 1))
+  expect_identical(inclusion_prob(big, 1), c(0.5, 0.5))
 })

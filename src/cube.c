@@ -19,6 +19,16 @@
  *   inequality constraints B's <= r: step sizes are capped so the
  *   walk stays inside the polytope, and a constraint whose slack
  *   reaches 0 becomes an equality from then on.)
+ * - Rubin, J. and Chauvet, G. (2026). With-replacement balanced
+ *   sampling. Scandinavian Journal of Statistics,
+ *   doi:10.1111/sjos.70091. (Algorithm 5: the flight without the upper
+ *   bound, whole parts carried into hit counts.)
+ *
+ * The with-replacement mode (ws->wr) is original code written from
+ * Rubin and Chauvet's description, not ported from BalancedSampling. It
+ * books the whole part of each unit's expected hits first and walks on
+ * the fractional parts, and it adds the landing of the without-
+ * replacement path, which the paper does not have.
  *
  * NOTE on auxiliary variable ordering:
  *   The landing phase relaxes constraints starting from the LAST variable.
@@ -40,11 +50,16 @@
 #include <float.h>
 #include <limits.h>
 
-/* Row-major indexing (for the row reduction working matrix) */
-#define IDX_RM(row, col, ncols) ((row) * (ncols) + (col))
+/* Row-major indexing (for the row reduction working matrix). The
+ * product is formed in size_t: an int product overflows once a matrix
+ * holds more than INT_MAX entries, which N x p reaches for a large frame
+ * with many balancing columns. */
+#define IDX_RM(row, col, ncols) \
+    ((size_t)(row) * (size_t)(ncols) + (size_t)(col))
 
 /* Column-major indexing (for R matrices) */
-#define IDX_CM(row, col, nrows) ((col) * (nrows) + (row))
+#define IDX_CM(row, col, nrows) \
+    ((size_t)(col) * (size_t)(nrows) + (size_t)(row))
 
 /* Check if probability is effectively 0 or 1 */
 #define PROB_IS_ZERO(p, eps) ((p) < (eps))
@@ -84,9 +99,8 @@ typedef struct {
     int *candidates;    /* Current candidate indices [p+q+1] */
     IndexList *idx;     /* Active index list */
 
-    /* Inequality constraints B's <= r (unused when q == 0).
-     * Constraint ids in `cons`: id < p refers to amat column id,
-     * id >= p refers to bcols column id - p. */
+    /* Inequality constraints B's <= r. In `cons`, id < p is an amat column
+     * and id >= p is bcols column id - p. */
     const double *bcols;    /* B, column-major [N x q] (borrowed) */
     double *rvec;           /* Bounds r [q] */
     double *slack;          /* r_j - B_j' prob [q] */
@@ -99,6 +113,15 @@ typedef struct {
     int n_dropped;          /* Rows dropped during landing */
     int bind1;              /* Row capping lambda1 in last update, or -1 */
     int bind2;              /* Row capping lambda2 in last update, or -1 */
+
+    /* Landing diagnostics for $balance, never read by the algorithm */
+    unsigned char *relaxed_flag;  /* [p] */
+    int landing_units;
+
+    /* With-replacement mode: prob holds fractional parts in [0, 1) and
+     * hits the whole parts carried so far */
+    int wr;
+    int *hits;          /* [N], allocated by cube_wr_mode() */
 } CubeWorkspace;
 
 static IndexList *indexlist_alloc(int capacity) {
@@ -289,7 +312,52 @@ static CubeWorkspace *cube_workspace_alloc(int N, int p, int q, double eps) {
     ws->bind1 = -1;
     ws->bind2 = -1;
 
+    ws->relaxed_flag = (unsigned char *)R_alloc(p > 0 ? p : 1, 1);
+    memset(ws->relaxed_flag, 0, (size_t)(p > 0 ? p : 1));
+    ws->landing_units = 0;
+
+    ws->wr = 0;
+    ws->hits = NULL;
+
     return ws;
+}
+
+/* Switch a workspace without inequality rows to with-replacement mode. */
+static void cube_wr_mode(CubeWorkspace *ws) {
+    if (ws->q > 0) {
+        error("internal error: the with-replacement cube takes no bounds");
+    }
+    ws->wr = 1;
+    ws->hits = (int *)R_alloc(ws->N > 0 ? ws->N : 1, sizeof(int));
+}
+
+/* Clear the landing diagnostics, for a new replicate. */
+static void cube_diag_clear(CubeWorkspace *ws) {
+    memset(ws->relaxed_flag, 0, (size_t)(ws->p > 0 ? ws->p : 1));
+    ws->landing_units = 0;
+}
+
+/* Mark the equality constraints c < p that a move did not enforce. The
+ * first p entries of ws->cons are 0 .. p - 1 in order and never move, so
+ * on that list the constraints left out are exactly ncons .. p - 1, which
+ * is empty during the flight. Other lists (the bounds landing) are
+ * scanned. */
+static void cube_mark_relaxed(CubeWorkspace *ws, const int *cons_ids,
+                              int ncons) {
+    if (cons_ids == ws->cons) {
+        for (int c = ncons; c < ws->p; c++) ws->relaxed_flag[c] = 1;
+        return;
+    }
+    for (int c = 0; c < ws->p; c++) {
+        int present = 0;
+        for (int i = 0; i < ncons; i++) {
+            if (cons_ids[i] == c) {
+                present = 1;
+                break;
+            }
+        }
+        if (!present) ws->relaxed_flag[c] = 1;
+    }
 }
 
 static void cube_workspace_build_amat(CubeWorkspace *ws, const double *prob,
@@ -314,6 +382,7 @@ static void cube_workspace_reset(CubeWorkspace *ws, const double *prob) {
     int N = ws->N;
     double eps = ws->eps;
 
+    cube_diag_clear(ws);
     memcpy(ws->prob, prob, N * sizeof(double));
 
     indexlist_clear(ws->idx);
@@ -373,6 +442,45 @@ static void cube_ineq_reset(CubeWorkspace *ws) {
     }
 }
 
+/* Largest steps along +u (lambda1) and -u (lambda2) that keep every
+ * candidate in [0, 1], or in [0, Inf) in with-replacement mode. Entries of
+ * u below tol are left out. */
+static void cube_step_bounds(const CubeWorkspace *ws, int n_cand, double tol,
+                             double *l1, double *l2) {
+    double lambda1 = DBL_MAX;
+    double lambda2 = DBL_MAX;
+
+    for (int i = 0; i < n_cand; i++) {
+        int id = ws->candidates[i];
+        double pi = ws->prob[id];
+        double u = ws->uvec[i];
+
+        if (fabs(u) < tol) continue;
+
+        double lval1 = fabs(pi / u);
+        double lval2 = fabs((1.0 - pi) / u);
+
+        if (ws->wr) {
+            /* Only the lower bound 0: a value may pass 1, and its whole
+             * part is then carried into the hits */
+            if (u > 0.0) {
+                if (lambda2 > lval1) lambda2 = lval1;
+            } else {
+                if (lambda1 > lval1) lambda1 = lval1;
+            }
+        } else if (u > 0.0) {
+            if (lambda1 > lval2) lambda1 = lval2;
+            if (lambda2 > lval1) lambda2 = lval1;
+        } else {
+            if (lambda1 > lval1) lambda1 = lval1;
+            if (lambda2 > lval2) lambda2 = lval2;
+        }
+    }
+
+    *l1 = lambda1;
+    *l2 = lambda2;
+}
+
 /* One basic step of the flight/landing random walk over the candidate
  * window. The kernel direction is computed from the ncons constraint
  * ids in cons_ids (id < p: amat column; id >= p: inequality row
@@ -418,9 +526,7 @@ static int cube_update(CubeWorkspace *ws, int n_cand,
     cube_null_vector(ws->uvec, ws->bmat, nrows, ncols, ws->pivcol, rank);
 
     if (ws->q > 0) {
-        /* Max-norm normalization so the inequality caps and the stall
-         * test below are scale-free. Skipped for q == 0 to keep the
-         * classic path bit-identical. */
+        /* Max-norm normalization, skipped for q == 0 to keep that path as is */
         double umax = 0.0;
         for (int i = 0; i < n_cand; i++) {
             double a = fabs(ws->uvec[i]);
@@ -433,36 +539,25 @@ static int cube_update(CubeWorkspace *ws, int n_cand,
         }
     }
 
-    double lambda1 = DBL_MAX;
-    double lambda2 = DBL_MAX;
+    double lambda1, lambda2;
+    cube_step_bounds(ws, n_cand, tol, &lambda1, &lambda2);
 
-    for (int i = 0; i < n_cand; i++) {
-        int id = ws->candidates[i];
-        double pi = ws->prob[id];
-        double u = ws->uvec[i];
-
-        if (fabs(u) < tol) continue;
-
-        double lval1 = fabs(pi / u);
-        double lval2 = fabs((1.0 - pi) / u);
-
-        if (u > 0.0) {
-            if (lambda1 > lval2) lambda1 = lval2;
-            if (lambda2 > lval1) lambda2 = lval1;
-        } else {
-            if (lambda1 > lval1) lambda1 = lval1;
-            if (lambda2 > lval2) lambda2 = lval2;
+    /* A rank-deficient window can stall the step; rescaling u to unit
+     * max-norm recovers it */
+    if (ws->q == 0 && lambda1 != DBL_MAX && lambda2 != DBL_MAX &&
+        lambda1 + lambda2 < tol) {
+        double umax = 0.0;
+        for (int i = 0; i < n_cand; i++) {
+            double a = fabs(ws->uvec[i]);
+            if (a > umax) umax = a;
+        }
+        if (umax > 1.0) {
+            for (int i = 0; i < n_cand; i++) ws->uvec[i] /= umax;
+            cube_step_bounds(ws, n_cand, tol, &lambda1, &lambda2);
         }
     }
 
-    /*
-     * Two-tier guard:
-     * (1) If no candidate had a meaningful null-vector entry (fabs(u) >=
-     *     tol), lambda1 and lambda2 stayed at their DBL_MAX initializers.
-     *     Summing would overflow to +Inf and defeat the < tol test, so
-     *     check the sentinel explicitly.
-     * (2) Otherwise, ensure the feasible movement range is non-degenerate.
-     */
+    /* No candidate entry (lambdas still DBL_MAX), or a degenerate range */
     if (lambda1 == DBL_MAX || lambda2 == DBL_MAX) return 0;
 
     if (ws->q > 0) {
@@ -506,18 +601,13 @@ static int cube_update(CubeWorkspace *ws, int n_cand,
         if (lambda2 < 0.0) lambda2 = 0.0;
     }
 
-    /* Stall test. With bounds, either side capped at ~0 is a stall: the
-     * martingale coin would pick the zero step with probability ~1, so
-     * no unbiased progress is possible along this direction. (For
-     * q == 0 the classic sum test is kept bit-identical.) */
+    /* Stall test: with bounds, either side capped at ~0 is a stall */
     int stalled = (ws->q > 0)
         ? (lambda1 < tol || lambda2 < tol)
         : (lambda1 + lambda2 < tol);
     if (stalled) {
-        /* If a binding row sits on its face, converting it to an
-         * equality re-orients the next kernel direction, so progress
-         * without moving (and without a random draw, so E(s) = pik is
-         * untouched). */
+        /* A binding row on its face becomes an equality: progress without a
+         * move or a random draw */
         int activated = 0;
         int binds[2] = {ws->bind1, ws->bind2};
         for (int b = 0; b < 2; b++) {
@@ -538,9 +628,22 @@ static int cube_update(CubeWorkspace *ws, int n_cand,
         int id = ws->candidates[i];
         ws->prob[id] += lambda * ws->uvec[i];
 
+        if (ws->wr) {
+            /* Carry the whole part; a value within eps of a whole number
+             * is that number */
+            double v = ws->prob[id];
+            double f = floor(v + eps);
+            if (f > 0.0) {
+                ws->hits[id] += (int)f;
+                v -= f;
+            }
+            ws->prob[id] = (v < eps) ? 0.0 : v;
+            continue;
+        }
         if (ws->prob[id] < eps) ws->prob[id] = 0.0;
         if (ws->prob[id] > 1.0 - eps) ws->prob[id] = 1.0;
     }
+    cube_mark_relaxed(ws, cons_ids, ncons);
 
     if (ws->q > 0) {
         for (int j = 0; j < ws->q; j++) {
@@ -551,9 +654,7 @@ static int cube_update(CubeWorkspace *ws, int n_cand,
                 g <= ROW_ACT_TOL(ws->rvec[j])) {
                 cube_row_activate(ws, j);
             } else {
-                /* ROW_ACTIVE rows outside the kernel only occur during
-                 * landing; their slack can grow back (the walk may leave
-                 * the face inward; the bound itself still holds). */
+                /* ROW_ACTIVE outside the kernel: landing only */
                 ws->slack[j] = g < 0.0 ? 0.0 : g;
             }
         }
@@ -573,10 +674,7 @@ static void cube_flight(CubeWorkspace *ws) {
         ws->n_eq = ws->p;
     }
 
-    /* The window grows as inequality rows become equalities. A step
-     * costs about m^3 / 2 flops for a window of m units, so the
-     * interrupt check runs every 1024 steps for small windows and about
-     * every 2^24 / m^3 steps above m = 25, a few milliseconds apart. */
+    /* Interrupt check about every 2^24 / m^3 steps for a window of m units */
     int until_check = 0;
     while (ws->idx->len >= ws->n_eq + 1) {
         if (--until_check <= 0) {
@@ -620,6 +718,8 @@ static void cube_landing(CubeWorkspace *ws) {
     int max_iter = (ws->N > 31622) ? 1000000000 : ws->N * ws->N;
     int iter = 0;
 
+    ws->landing_units += ws->idx->len;
+
     if (ws->q == 0) {
         ws->n_eq = ws->p;
 
@@ -651,18 +751,21 @@ static void cube_landing(CubeWorkspace *ws) {
         /* Single remaining unit: resolve by coin flip */
         if (ws->idx->len == 1) {
             int id = ws->idx->list[0];
-            ws->prob[id] = (unif_rand() < ws->prob[id]) ? 1.0 : 0.0;
+            cube_mark_relaxed(ws, ws->cons, 0);
+            int hit = unif_rand() < ws->prob[id];
+            if (ws->wr) {
+                ws->hits[id] += hit;
+                ws->prob[id] = 0.0;
+            } else {
+                ws->prob[id] = hit ? 1.0 : 0.0;
+            }
             indexlist_remove(ws->idx, id);
         }
         return;
     }
 
-    /* Landing with inequality bounds. The kernel keeps as many
-     * constraints as the candidate count allows, in priority order:
-     * the size constraint, then bounds that became equalities, then
-     * auxiliary variables (relaxed from the last, as usual). All
-     * remaining bounds keep capping the steps; a bound that provably
-     * blocks completion is dropped (reported back for a warning). */
+    /* Landing with bounds: size, then bounds turned equalities, then
+     * auxiliaries; a bound that blocks completion is dropped */
     while (ws->idx->len > 0) {
         R_CheckUserInterrupt();
         if (++iter > max_iter) {
@@ -675,16 +778,8 @@ static void cube_landing(CubeWorkspace *ws) {
             ws->candidates[i] = ws->idx->list[i];
         }
 
-        /* Kernel priority: size constraint, then bound rows that are
-         * tight NOW and act on the current candidates (rows whose walk
-         * moved back inside, or with no support in the window, are
-         * fully handled by the step caps), then auxiliary variables.
-         * All of them are enforced at once. Dependent rows (e.g.
-         * redundant margin systems) cost nothing. Only when the system
-         * has full column rank is the tail relaxed, one constraint at
-         * a time: auxiliaries first (from the last, as in the classic
-         * landing), then tight bounds, then the size constraint for
-         * the final coin flip. */
+        /* Kernel priority: size, tight bounds, auxiliaries. The tail is relaxed
+         * one constraint at a time only at full column rank. */
         int m = 0;
         ws->landing_cons[m++] = 0;
         for (int i = ws->p; i < ws->n_eq; i++) {
@@ -724,12 +819,7 @@ static void cube_landing(CubeWorkspace *ws) {
             continue;
         }
 
-        /* Stalled: relax the binding bound (there is no exact 0/1
-         * completion satisfying it, e.g. an infeasible controlled
-         * rounding structure). Unbiasedness is unaffected: no move was
-         * made. If no bound binds, the stall is a degeneracy of the
-         * balancing system itself; keep the classic behavior of
-         * erroring out (via max_iter, message above). */
+        /* Stalled: relax the binding bound. No move was made, so E(s) = pik. */
         int j = (ws->bind1 >= 0) ? ws->bind1 : ws->bind2;
         if (j >= 0) {
             ws->row_state[j] = ROW_DROPPED;
@@ -892,10 +982,35 @@ static int cube_check_bounds(SEXP B_sexp, SEXP r_sexp, int N) {
 
 /* --- Internal draw helpers (no RNG state management) -------------------- */
 
+/* Copy the landing diagnostics of ws into diag[0] (landing units) and
+ * diag[1 .. p] (relaxed flags). */
+static void cube_diag_copy(const CubeWorkspace *ws, int *diag) {
+    diag[0] = ws->landing_units;
+    for (int c = 0; c < ws->p; c++) diag[1 + c] = ws->relaxed_flag[c];
+}
+
+/* Attach the diagnostics of nrep replicates, stored column by column in
+ * diag (1 + p values each), as the attributes "landing_units" (integer
+ * vector of length nrep) and "landing_relaxed" (integer p x nrep). */
+static void cube_diag_attach(SEXP result, const int *diag, int p, int nrep) {
+    SEXP units = PROTECT(allocVector(INTSXP, nrep));
+    SEXP flags = PROTECT(allocMatrix(INTSXP, p, nrep));
+    for (int s = 0; s < nrep; s++) {
+        const int *d = diag + (R_xlen_t)s * (1 + p);
+        INTEGER(units)[s] = d[0];
+        for (int c = 0; c < p; c++) {
+            INTEGER(flags)[c + (R_xlen_t)s * p] = d[1 + c];
+        }
+    }
+    setAttrib(result, install("landing_units"), units);
+    setAttrib(result, install("landing_relaxed"), flags);
+    UNPROTECT(2);
+}
+
 static int cube_draw_unstratified(const double *prob, const double *X,
                                   const double *B, const double *r,
                                   int N, int p, int q, double eps,
-                                  int *out_idx, int *n_dropped) {
+                                  int *out_idx, int *n_dropped, int *diag) {
     CubeWorkspace *ws = cube_workspace_alloc(N, p, q, eps);
     if (q > 0) {
         ws->bcols = B;
@@ -906,14 +1021,25 @@ static int cube_draw_unstratified(const double *prob, const double *X,
     cube_flight(ws);
     cube_landing(ws);
     *n_dropped = ws->n_dropped;
+    cube_diag_copy(ws, diag);
     return sampling_extract_selected(
         ws->prob, N, 1.0 - eps, out_idx, N
     );
 }
 
+/* Stratified cube (Chauvet & Tille, 2006; Chauvet, 2009): a flight within
+ * each stratum, a flight across strata on the units left, and a landing
+ * within each stratum that keeps its size constraint to the end. With
+ * hits_out (with replacement, balanced_wr()), prob holds expected hits:
+ * each unit's whole part is booked in hits_out first, the walk runs on the
+ * fractional parts in with-replacement mode, and the hits accumulate in
+ * hits_out; out_idx is then unused and the total number of hits is
+ * returned. */
 static int cube_draw_stratified(const double *prob, const double *X,
                                 const int *strata, int N, int p_orig,
-                                int n_strata, double eps, int *out_idx) {
+                                int n_strata, double eps, int *out_idx,
+                                int *diag, int *hits_out) {
+    const int wr = (hits_out != NULL);
     int *strata_levels = (int *)R_alloc(n_strata, sizeof(int));
     for (int h = 0; h < n_strata; h++) {
         strata_levels[h] = h + 1;
@@ -921,6 +1047,13 @@ static int cube_draw_stratified(const double *prob, const double *X,
 
     double *work_prob = (double *)R_alloc(N, sizeof(double));
     memcpy(work_prob, prob, N * sizeof(double));
+    if (wr) {
+        for (int i = 0; i < N; i++) {
+            double whole = floor(prob[i]);
+            hits_out[i] = (int)whole;
+            work_prob[i] = prob[i] - whole;
+        }
+    }
 
     int *stratum_sizes = (int *)R_alloc(n_strata, sizeof(int));
     memset(stratum_sizes, 0, n_strata * sizeof(int));
@@ -963,6 +1096,10 @@ static int cube_draw_stratified(const double *prob, const double *X,
     int max_cand_stratum = p_stratum + 1;
 
     CubeWorkspace *ws = cube_workspace_alloc(N, p_stratum, 0, eps);
+    if (wr) {
+        ws->wr = 1;
+        ws->hits = hits_out;
+    }
     memcpy(ws->prob, work_prob, N * sizeof(double));
 
     for (int h = 0; h < n_strata; h++) {
@@ -1006,6 +1143,11 @@ static int cube_draw_stratified(const double *prob, const double *X,
         if (total_remaining >= max_cand_global) {
             CubeWorkspace *ws_global =
                 cube_workspace_alloc(N, p_global, 0, eps);
+            if (wr) {
+                /* The same hit counts as the phases within strata */
+                ws_global->wr = 1;
+                ws_global->hits = hits_out;
+            }
             memcpy(ws_global->prob, work_prob, N * sizeof(double));
 
             int *active_levels = (int *)R_alloc(active_strata, sizeof(int));
@@ -1060,12 +1202,38 @@ static int cube_draw_stratified(const double *prob, const double *X,
         cube_landing(ws);
     }
 
+    cube_diag_copy(ws, diag);
+    if (wr) {
+        int total = 0;
+        for (int i = 0; i < N; i++) {
+            if (ws->prob[i] != 0.0) {
+                error("internal error: the stratified with-replacement cube "
+                      "left unit %d with a fractional part %g", i + 1,
+                      ws->prob[i]);
+            }
+            total += hits_out[i];
+        }
+        return total;
+    }
     return sampling_extract_selected(
         ws->prob, N, 1.0 - eps, out_idx, N
     );
 }
 
 /* --- R-callable entry points -------------------------------------------- */
+
+/* A batch replicate of the wrong size cannot fill its column of n rows
+ * (the extractor stops at the capacity). The first one is reported as
+ * attribute "bad_size" = c(replicate, size), and .check_cube_takes()
+ * raises the error in R, as for a single draw. */
+static void cube_attach_bad_size(SEXP result, const int *bad) {
+    if (bad[0] == 0) return;
+    SEXP b = PROTECT(allocVector(INTSXP, 2));
+    INTEGER(b)[0] = bad[0];
+    INTEGER(b)[1] = bad[1];
+    setAttrib(result, install("bad_size"), b);
+    UNPROTECT(1);
+}
 
 SEXP C_cube(SEXP prob_sexp, SEXP X_sexp, SEXP B_sexp, SEXP r_sexp,
             SEXP eps_sexp) {
@@ -1080,16 +1248,18 @@ SEXP C_cube(SEXP prob_sexp, SEXP X_sexp, SEXP B_sexp, SEXP r_sexp,
     const double *B = REAL(B_sexp);
     const double *r = REAL(r_sexp);
     int *selected = (int *)R_alloc(N, sizeof(int));
+    int *diag = (int *)R_alloc(1 + p, sizeof(int));
     int n_dropped = 0;
 
     GetRNGstate();
     int n_selected = cube_draw_unstratified(
-        prob, X, B, r, N, p, q, eps, selected, &n_dropped
+        prob, X, B, r, N, p, q, eps, selected, &n_dropped, diag
     );
     PutRNGstate();
 
     SEXP result = PROTECT(allocVector(INTSXP, n_selected));
     memcpy(INTEGER(result), selected, (size_t)n_selected * sizeof(int));
+    cube_diag_attach(result, diag, p, 1);
     if (n_dropped > 0) {
         SEXP relaxed = PROTECT(ScalarInteger(n_dropped));
         setAttrib(result, install("relaxed"), relaxed);
@@ -1116,6 +1286,7 @@ SEXP C_cube_batch(SEXP prob_sexp, SEXP X_sexp, SEXP B_sexp, SEXP r_sexp,
     const int n_target = (int)(n_sum + 0.5);
 
     SEXP result = PROTECT(allocMatrix(INTSXP, n_target, nrep));
+    int bad[2] = {0, 0};
     int *res = INTEGER(result);
 
     if (nrep <= 0) {
@@ -1132,6 +1303,7 @@ SEXP C_cube_batch(SEXP prob_sexp, SEXP X_sexp, SEXP B_sexp, SEXP r_sexp,
     cube_workspace_build_amat(ws, prob, X);
 
     int relaxed_reps = 0;
+    int *diag = (int *)R_alloc((size_t)nrep * (1 + p), sizeof(int));
 
     GetRNGstate();
     for (int s = 0; s < nrep; s++) {
@@ -1142,28 +1314,140 @@ SEXP C_cube_batch(SEXP prob_sexp, SEXP X_sexp, SEXP B_sexp, SEXP r_sexp,
         cube_flight(ws);
         cube_landing(ws);
         if (ws->n_dropped > 0) relaxed_reps++;
+        cube_diag_copy(ws, diag + (R_xlen_t)s * (1 + p));
 
         int *col = res + (R_xlen_t)s * n_target;
         int n_selected = sampling_extract_selected(
             ws->prob, N, 1.0 - eps, col, n_target
         );
-        if (n_selected != n_target) {
-            PutRNGstate();
-            UNPROTECT(1);
-            error(
-                "cube batch draw %d produced size %d, expected %d",
-                s + 1,
-                n_selected,
-                n_target
-            );
+        if (n_selected != n_target && bad[0] == 0) {
+            bad[0] = s + 1;
+            bad[1] = n_selected;
         }
     }
     PutRNGstate();
+    cube_attach_bad_size(result, bad);
 
+    cube_diag_attach(result, diag, p, nrep);
     if (relaxed_reps > 0) {
         SEXP relaxed_reps_sexp = PROTECT(ScalarInteger(relaxed_reps));
         setAttrib(result, install("relaxed_reps"), relaxed_reps_sexp);
         UNPROTECT(1);
+    }
+    UNPROTECT(1);
+    return result;
+}
+
+
+/* --- With-replacement cube (Rubin and Chauvet 2026) ---------------------- */
+
+/* Start a with-replacement draw: book the whole part of each expected hit
+ * and walk on the fractional parts. The R layer refuses a fractional part
+ * within eps of 0 or 1, so the whole parts are exact. */
+static void cube_wr_reset(CubeWorkspace *ws, const double *hits_exp,
+                          double *frac) {
+    for (int i = 0; i < ws->N; i++) {
+        double whole = floor(hits_exp[i]);
+        ws->hits[i] = (int)whole;
+        frac[i] = hits_exp[i] - whole;
+    }
+    cube_workspace_reset(ws, frac);
+}
+
+/* Hits of the draw in ws, checked to sum to n; returns the sum */
+static int cube_wr_collect(const CubeWorkspace *ws, int *out) {
+    int total = 0;
+    for (int i = 0; i < ws->N; i++) {
+        if (ws->prob[i] != 0.0) {
+            error("internal error: the with-replacement cube left unit %d "
+                  "with a fractional part %g", i + 1, ws->prob[i]);
+        }
+        out[i] = ws->hits[i];
+        total += ws->hits[i];
+    }
+    return total;
+}
+
+static CubeWorkspace *cube_wr_setup(SEXP prob_sexp, SEXP X_sexp,
+                                    SEXP eps_sexp, int *p_out,
+                                    double **frac) {
+    const int N = length(prob_sexp);
+    int p = 0;
+    cube_check_X_dim(X_sexp, N, &p);
+    CubeWorkspace *ws = cube_workspace_alloc(N, p, 0, asReal(eps_sexp));
+    cube_wr_mode(ws);
+    /* A = X / expected hits, the balancing equations of the paper */
+    cube_workspace_build_amat(ws, REAL(prob_sexp), REAL(X_sexp));
+    *frac = (double *)R_alloc(N > 0 ? N : 1, sizeof(double));
+    *p_out = p;
+    return ws;
+}
+
+/* One with-replacement draw: the integer hit counts, with the landing
+ * diagnostics as attributes, as C_cube. The R layer checks the totals
+ * (.check_cube_takes), since a large eps can move them. */
+SEXP C_cube_wr(SEXP prob_sexp, SEXP X_sexp, SEXP eps_sexp) {
+    int p;
+    double *frac;
+    CubeWorkspace *ws = cube_wr_setup(prob_sexp, X_sexp, eps_sexp, &p, &frac);
+    const int N = ws->N;
+    int *diag = (int *)R_alloc(1 + p, sizeof(int));
+
+    GetRNGstate();
+    cube_wr_reset(ws, REAL(prob_sexp), frac);
+    cube_flight(ws);
+    cube_landing(ws);
+    PutRNGstate();
+    cube_diag_copy(ws, diag);
+
+    SEXP result = PROTECT(allocVector(INTSXP, N));
+    cube_wr_collect(ws, INTEGER(result));
+    cube_diag_attach(result, diag, p, 1);
+    UNPROTECT(1);
+    return result;
+}
+
+/* nrep draws: an N x nrep matrix of hit counts, one workspace for all,
+ * totals checked in R as for C_cube_wr */
+SEXP C_cube_wr_batch(SEXP prob_sexp, SEXP X_sexp, SEXP eps_sexp,
+                     SEXP nrep_sexp) {
+    int p;
+    double *frac;
+    CubeWorkspace *ws = cube_wr_setup(prob_sexp, X_sexp, eps_sexp, &p, &frac);
+    const int N = ws->N;
+    const int nrep = INTEGER(nrep_sexp)[0];
+    int *diag = (int *)R_alloc((size_t)(nrep > 0 ? nrep : 1) * (1 + p),
+                               sizeof(int));
+
+    SEXP result = PROTECT(allocMatrix(INTSXP, N, nrep));
+    GetRNGstate();
+    for (int s = 0; s < nrep; s++) {
+        if (s % 32 == 0) R_CheckUserInterrupt();
+        cube_wr_reset(ws, REAL(prob_sexp), frac);
+        cube_flight(ws);
+        cube_landing(ws);
+        cube_diag_copy(ws, diag + (R_xlen_t)s * (1 + p));
+        cube_wr_collect(ws, INTEGER(result) + (R_xlen_t)s * N);
+    }
+    PutRNGstate();
+    cube_diag_attach(result, diag, p, nrep);
+    UNPROTECT(1);
+    return result;
+}
+
+/* The flight alone: hits carried plus the fractional parts left, as
+ * doubles. Internal, for the balance invariant of the flight. */
+SEXP C_cube_wr_flight(SEXP prob_sexp, SEXP X_sexp, SEXP eps_sexp) {
+    int p;
+    double *frac;
+    CubeWorkspace *ws = cube_wr_setup(prob_sexp, X_sexp, eps_sexp, &p, &frac);
+    GetRNGstate();
+    cube_wr_reset(ws, REAL(prob_sexp), frac);
+    cube_flight(ws);
+    PutRNGstate();
+    SEXP result = PROTECT(allocVector(REALSXP, ws->N));
+    for (int i = 0; i < ws->N; i++) {
+        REAL(result)[i] = (double)ws->hits[i] + ws->prob[i];
     }
     UNPROTECT(1);
     return result;
@@ -1177,6 +1461,67 @@ SEXP C_cube_batch(SEXP prob_sexp, SEXP X_sexp, SEXP B_sexp, SEXP r_sexp,
  *   2. Global flight: balance across strata with stratum size constraints
  *   3. Per-stratum landing: resolve remaining undecided units
  */
+/* Stratified with replacement: the hit counts of one draw, with the landing
+ * diagnostics as attributes */
+SEXP C_cube_wr_stratified(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
+                          SEXP eps_sexp) {
+    const int N = length(prob_sexp);
+    int p_orig = 0;
+    cube_check_X_dim(X_sexp, N, &p_orig);
+    if (length(strata_sexp) != N) {
+        error("length(strata) = %d does not match length(hits) = %d",
+              length(strata_sexp), N);
+    }
+    const int *strata = INTEGER(strata_sexp);
+    const int n_strata = cube_strata_nlevels(strata, N);
+    int *diag = (int *)R_alloc(2 + p_orig, sizeof(int));
+
+    SEXP result = PROTECT(allocVector(INTSXP, N));
+    GetRNGstate();
+    cube_draw_stratified(REAL(prob_sexp), REAL(X_sexp), strata, N, p_orig,
+                         n_strata, asReal(eps_sexp), NULL, diag,
+                         INTEGER(result));
+    PutRNGstate();
+    cube_diag_attach(result, diag, p_orig + 1, 1);
+    UNPROTECT(1);
+    return result;
+}
+
+/* nrep stratified draws with replacement: an N x nrep matrix of hit counts.
+ * Each draw's working memory is released before the next (vmaxset). */
+SEXP C_cube_wr_stratified_batch(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
+                                SEXP eps_sexp, SEXP nrep_sexp) {
+    const int N = length(prob_sexp);
+    int p_orig = 0;
+    cube_check_X_dim(X_sexp, N, &p_orig);
+    if (length(strata_sexp) != N) {
+        error("length(strata) = %d does not match length(hits) = %d",
+              length(strata_sexp), N);
+    }
+    const int nrep = INTEGER(nrep_sexp)[0];
+    const int *strata = INTEGER(strata_sexp);
+    const int n_strata = cube_strata_nlevels(strata, N);
+    const double eps = asReal(eps_sexp);
+    int *diag = (int *)R_alloc((size_t)(nrep > 0 ? nrep : 1) * (2 + p_orig),
+                               sizeof(int));
+
+    SEXP result = PROTECT(allocMatrix(INTSXP, N, nrep));
+    GetRNGstate();
+    for (int s = 0; s < nrep; s++) {
+        if (s % 32 == 0) R_CheckUserInterrupt();
+        const void *vmax = vmaxget();
+        cube_draw_stratified(REAL(prob_sexp), REAL(X_sexp), strata, N, p_orig,
+                             n_strata, eps, NULL,
+                             diag + (R_xlen_t)s * (2 + p_orig),
+                             INTEGER(result) + (R_xlen_t)s * N);
+        vmaxset(vmax);
+    }
+    PutRNGstate();
+    cube_diag_attach(result, diag, p_orig + 1, nrep);
+    UNPROTECT(1);
+    return result;
+}
+
 SEXP C_cube_stratified(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
                        SEXP eps_sexp) {
     const int N = length(prob_sexp);
@@ -1194,15 +1539,17 @@ SEXP C_cube_stratified(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
     const int *strata = INTEGER(strata_sexp);
     const int n_strata = cube_strata_nlevels(strata, N);
     int *selected = (int *)R_alloc(N, sizeof(int));
+    int *diag = (int *)R_alloc(2 + p_orig, sizeof(int));
 
     GetRNGstate();
     int n_selected = cube_draw_stratified(
-        prob, X, strata, N, p_orig, n_strata, eps, selected
+        prob, X, strata, N, p_orig, n_strata, eps, selected, diag, NULL
     );
     PutRNGstate();
 
     SEXP result = PROTECT(allocVector(INTSXP, n_selected));
     memcpy(INTEGER(result), selected, (size_t)n_selected * sizeof(int));
+    cube_diag_attach(result, diag, p_orig + 1, 1);
     UNPROTECT(1);
     return result;
 }
@@ -1230,6 +1577,7 @@ SEXP C_cube_stratified_batch(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
     const int n_target = (int)(n_sum + 0.5);
 
     SEXP result = PROTECT(allocMatrix(INTSXP, n_target, nrep));
+    int bad[2] = {0, 0};
     int *res = INTEGER(result);
 
     if (nrep <= 0) {
@@ -1296,6 +1644,7 @@ SEXP C_cube_stratified_batch(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
     CubeWorkspace *ws = cube_workspace_alloc(N, p_stratum, 0, eps);
     /* ws_global allocated with max p = n_strata + p_orig; actual p set per rep */
     CubeWorkspace *ws_global = cube_workspace_alloc(N, n_strata + p_orig, 0, eps);
+    int *diag = (int *)R_alloc((size_t)nrep * (1 + p_stratum), sizeof(int));
 
     GetRNGstate();
     for (int s = 0; s < nrep; s++) {
@@ -1304,6 +1653,7 @@ SEXP C_cube_stratified_batch(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
         /* Restore base state */
         memcpy(ws->prob, base_prob, N * sizeof(double));
         memcpy(stratum_sizes, base_sizes, n_strata * sizeof(int));
+        cube_diag_clear(ws);
         if (total_active > 0) {
             memcpy(work_all_units, base_all_units, total_active * sizeof(int));
         }
@@ -1395,25 +1745,21 @@ SEXP C_cube_stratified_batch(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
             build_amat_stratum_xpi(ws, Xpi, stratum_units[h], stratum_sizes[h]);
             cube_landing(ws);
         }
+        cube_diag_copy(ws, diag + (R_xlen_t)s * (1 + p_stratum));
 
         int *col = res + (R_xlen_t)s * n_target;
         int n_selected = sampling_extract_selected(
             ws->prob, N, 1.0 - eps, col, n_target
         );
-        if (n_selected != n_target) {
-            PutRNGstate();
-            UNPROTECT(1);
-            error(
-                "stratified cube batch draw %d produced size %d, expected %d. "
-                "Use list-based path for non-integer per-stratum sizes.",
-                s + 1,
-                n_selected,
-                n_target
-            );
+        if (n_selected != n_target && bad[0] == 0) {
+            bad[0] = s + 1;
+            bad[1] = n_selected;
         }
     }
     PutRNGstate();
+    cube_attach_bad_size(result, bad);
 
+    cube_diag_attach(result, diag, p_stratum, nrep);
     UNPROTECT(1);
     return result;
 }

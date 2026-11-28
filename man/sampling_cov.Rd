@@ -16,7 +16,9 @@ sampling_cov(x, ...)
 \method{sampling_cov}{default}(x, ...)
 }
 \arguments{
-\item{x}{A sampling design object (class \code{"sondage_sample"}).}
+\item{x}{A sampling design object (class \code{"sondage_sample"}). A numeric
+vector is refused, since \code{sampling_cov()} has no numeric route,
+unlike the joint generics.}
 
 \item{...}{Additional arguments passed to \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} or
 \code{\link[=joint_expected_hits]{joint_expected_hits()}}.}
@@ -43,9 +45,16 @@ Computes the sampling covariance matrix used in variance estimation.
 \details{
 For without-replacement designs:
 \eqn{\Delta_{ij} = \pi_{ij} - \pi_i \pi_j}{Delta_ij = pi_ij - pi_i pi_j}.
+The \eqn{\pi_i}{pi_i} are the diagonal of \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. For
+an exact joint these are the probabilities the design realizes, which
+equal \code{pik} to a tolerance stated there, so the matrix is the
+covariance of the selection indicators of the design that is drawn and
+its rows sum to zero for a fixed size.
 
 For with-replacement designs:
-\eqn{E(n_i n_j) - E(n_i) E(n_j)}.
+\eqn{E(n_i n_j) - E(n_i) E(n_j)}. For \code{chromy} and \code{systematic_mr} the
+\eqn{E(n_i)} are the expected hits the design realizes, as described
+in \code{\link[=joint_expected_hits]{joint_expected_hits()}}.
 
 When \code{weighted = TRUE}, returns the Sen-Yates-Grundy check quantities:
 \eqn{1 - \pi_i \pi_j / \pi_{ij}}{1 - pi_i pi_j / pi_ij} for WOR,
@@ -53,10 +62,11 @@ When \code{weighted = TRUE}, returns the Sen-Yates-Grundy check quantities:
 
 Accuracy depends on the underlying joint probabilities. For \code{cps},
 \code{sampford}, \code{systematic}, \code{poisson}, \code{srs}, \code{bernoulli}, \code{multinomial},
-and \code{systematic_mr}, joint probabilities or pairwise expectations are
-exact and so is the covariance. For \code{brewer}, \code{sps},
-\code{pareto}, and \code{cube}, they use the high-entropy approximation. For
-\code{chromy}, they are simulation-based (see \code{nsim}). \code{lpm2} and \code{scps}
+\code{systematic_mr} and \code{chromy}, joint probabilities or pairwise
+expectations are exact and so is the covariance, and for \code{brewer} when
+two draws remain after its certainty units. For \code{brewer} with more
+draws, \code{sps}, \code{pareto}, and \code{cube} of \code{\link[=balanced_wor]{balanced_wor()}}, they use the
+high-entropy approximation. \code{lpm2}, \code{scps} and \code{cube} of \code{\link[=balanced_wr]{balanced_wr()}}
 expose no joint probabilities, so \code{sampling_cov()} stops with an error
 for them. See \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} and \code{\link[=joint_expected_hits]{joint_expected_hits()}}.
 
@@ -67,6 +77,14 @@ pairwise expected hits. When \code{weighted = TRUE}, the SYG quantity
 set to \code{NA} with a warning. The raw covariance (\code{weighted = FALSE})
 is unaffected. The Sen-Yates-Grundy estimator is not applicable
 for these designs (\enc{Tillé}{Tille}, 2006, Ch. 5).
+
+With \code{sampled_only = TRUE}, the matrix covers the pairs of sampled
+units only. Two units that never occur together are never both in a
+sample, so the submatrix has no such pair even for a design that has
+them, and the absence of the warning on that route says nothing about
+whether the Sen-Yates-Grundy estimator applies. The \code{joint_zeros}
+element of \code{\link[=method_spec]{method_spec()}} states it for the method: \code{"none"},
+\code{"possible"} or \code{"unknown"}.
 }
 \examples{
 pik <- c(0.2, 0.4, 0.6, 0.8)

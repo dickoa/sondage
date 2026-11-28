@@ -22,8 +22,13 @@ with-replacement design object (class \code{"wr"}).}
 \item{...}{Reserved for methods. The methods provided by sondage currently
 take no additional arguments.}
 
-\item{n}{The desired sample size. Required when \code{x} is a numeric vector;
-it must not be supplied when \code{x} is a design object.}
+\item{n}{The desired sample size, a whole number. Every
+with-replacement sampler requires expected hits with a whole sum, so
+a fractional \code{n} gives hits that none of them can draw from.
+Required when \code{x} is a numeric
+vector, and it must not be supplied when \code{x} is a design object. A
+negative size in \code{x} is treated as zero with a warning, as in
+\code{\link[=inclusion_prob]{inclusion_prob()}}.}
 }
 \value{
 A numeric vector of expected hits. Values can exceed 1 for

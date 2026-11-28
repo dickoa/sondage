@@ -13,21 +13,33 @@ joint_expected_hits(x, ...)
 
 \method{joint_expected_hits}{wor}(x, ...)
 
-\method{joint_expected_hits}{default}(x, ...)
+\method{joint_expected_hits}{default}(x, method, sample = NULL, nsim = 10000L, ...)
 }
 \arguments{
-\item{x}{A with-replacement design object (class \code{"wr"}).}
+\item{x}{A with-replacement design object (class \code{"wr"}), or a numeric
+vector of expected hits with \code{method}.}
 
-\item{...}{Additional arguments passed to methods (e.g., \code{nsim}
-for simulation-based methods).}
+\item{...}{Additional arguments passed to the \code{joint_fn} of methods
+registered via \code{\link[=register_method]{register_method()}}.}
 
 \item{sampled_only}{If \code{TRUE}, return only the submatrix for units
 selected at least once (requires \code{nrep = 1}). Useful when N is
 large but the number of distinct selected units is manageable.
 Default \code{FALSE}.}
 
-\item{nsim}{Number of simulations for Chromy's pairwise expectations
-(default 10000).}
+\item{nsim}{Number of simulations, passed to the \code{joint_fn} of a
+registered method that declares an \code{nsim} argument (default 10000).
+No built-in method simulates its joint expected hits: an \code{nsim}
+given to one is validated and has no effect.}
+
+\item{method}{For a numeric \code{x}, the with-replacement method whose
+joint expected hits are wanted: a method of \code{\link[=equal_prob_wr]{equal_prob_wr()}} or
+\code{\link[=unequal_prob_wr]{unequal_prob_wr()}}, or a registered \code{"wr"} method. \code{"srs"} needs
+equal values in \code{x}.}
+
+\item{sample}{For a numeric \code{x}, the distinct units whose submatrix is
+wanted, as indices into \code{x}, or \code{NULL} (the default) for the full
+N x N matrix. The submatrix follows the order of \code{sample}.}
 }
 \value{
 A symmetric N x N matrix (or n_s x n_s if
@@ -49,23 +61,40 @@ The computation depends on the method:
 \describe{
 \item{Exact}{\code{multinomial}
 (\eqn{E(n_i n_j) = n(n-1) p_i p_j}), \code{srs}
-(\eqn{E(n_i n_j) = n(n-1)/N^2}), and \code{systematic_mr}, from the
+(\eqn{E(n_i n_j) = n(n-1)/N^2}), \code{systematic_mr}, from the
 whole part of each unit's expected hits and the overlap of the arcs
-the units cover on the systematic walk. For \code{systematic_mr}, two
-units below one expected hit whose arcs do not overlap are never
-selected together, and their entry is exactly zero.}
-\item{Simulation}{\code{chromy}: estimated by Monte Carlo (controlled
-by \code{nsim}, default 10 000).}
+the units cover on the systematic walk, and \code{chromy}. For
+\code{systematic_mr}, two units below one expected hit whose arcs do not
+overlap are never selected together, and their entry is exactly
+zero. As for \code{systematic} in \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}, an overlap
+within the rounding of the stored expected hits is returned as 0.}
+\item{Not available}{\code{cube} of \code{\link[=balanced_wr]{balanced_wr()}} stops with an error
+of class \code{sondage_error_no_joint}.}
 }
 
-When \code{sampled_only = TRUE}, only the submatrix for units with
-\code{hits > 0} is returned. All methods compute it directly without
-allocating the full N x N matrix.
+For \code{chromy}, each unit receives the whole part of its expected hits
+with certainty, and Chromy's sequential procedure, started at a random
+unit of the circular list, selects among the fractional parts. That
+randomized procedure has the closed-form joint probabilities of
+Chauvet (2021), which are computed without simulation, in
+\eqn{O(N (n + n_s^2))}{O(N (n + n_s^2))} time for the n_s x n_s
+submatrix and \eqn{O(N^3)}{O(N^3)} at most for the full matrix. Every
+pair of units below one expected hit has a positive entry, except when
+the fractional parts sum to 1, so that a single unit is drawn among
+them.
 
-For \code{method = "chromy"}, \code{sampled_only = TRUE} reduces memory
-(the n_s x n_s accumulator replaces an N x N one) but not
-simulation cost. Each of \code{nsim} draws still covers the full
-population.
+The matrices of \code{chromy} and \code{systematic_mr} describe the design that
+is drawn. Its expected hits equal the ones asked for to rounding, and
+\code{\link[=sampling_cov]{sampling_cov()}} centers on them, so its rows sum to zero.
+
+When \code{sampled_only = TRUE}, only the submatrix for units with
+\code{hits > 0} is returned, in population order. All methods compute it
+directly without allocating the full N x N matrix.
+
+Given a numeric vector of expected hits and a \code{method}, the function
+computes what it would for a sample drawn with that method, without a
+design object. \code{sample} takes the place of \code{sampled_only = TRUE}, and
+the submatrix follows its order.
 }
 \examples{
 x <- c(40, 80, 50, 60, 70)
@@ -76,6 +105,14 @@ joint_expected_hits(s)
 # Only the submatrix for selected units
 joint_expected_hits(s, sampled_only = TRUE)
 
+# From the expected hits alone, for units in a chosen order
+joint_expected_hits(hits, method = "chromy", sample = c(5, 1, 3))
+
+}
+\references{
+Chauvet, G. (2021). A note on Chromy's sampling procedure.
+\emph{Journal of Survey Statistics and Methodology}, 9(5), 1050-1061.
+\doi{10.1093/jssam/smaa025}
 }
 \seealso{
 \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} for the without-replacement analogue,

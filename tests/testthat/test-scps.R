@@ -163,7 +163,8 @@ test_that("scps metadata and unsupported joint probabilities are explicit", {
   spec <- method_spec("scps")
   expect_equal(spec$type, "balanced")
   expect_true(spec$fixed_size)
-  expect_equal(spec$variance_family, "unsupported")
+  # A spread design, which a local-mean variance form describes
+  expect_equal(spec$variance_family, "spatial")
   expect_false(spec$supports_aux)
   expect_false(spec$supports_strata)
   expect_true(spec$supports_spread)

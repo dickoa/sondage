@@ -28,8 +28,10 @@
 #'       fallback and draws the smaller of the sample and its complement.
 #'       Typical O(N + n), and O(Nn) in the fallback.}
 #'     \item{`"brewer"`}{Brewer's (1975) draw-by-draw method. Fixed
-#'       size, approximate joint probabilities (high-entropy
-#'       approximation, see [joint_inclusion_prob()]). O(Nn).}
+#'       size. Joint probabilities are exact when two draws remain after
+#'       the units with `pik = 1`, and use the high-entropy approximation
+#'       otherwise, which can be far off for small frames with a `pik`
+#'       near 1 (see [joint_inclusion_prob()]). O(Nn).}
 #'     \item{`"systematic"`}{Systematic PPS. Fixed size, exact joint
 #'       probabilities but \strong{some may be zero} (pairs that never
 #'       co-occur), making the SYG estimator inapplicable. See
@@ -63,8 +65,7 @@
 #'   for coordinated repeated sampling.
 #' @param ... Additional arguments passed to methods registered via
 #'   [register_method()]. Built-in methods take no additional
-#'   arguments. The former `eps` boundary-trimming argument was
-#'   removed because it silently changed the design.
+#'   arguments.
 #'
 #' @return An object of class `c("unequal_prob", "wor", "sondage_sample")`.
 #'   When `nrep = 1`, `$sample` is an integer vector of selected unit indices.
@@ -86,7 +87,7 @@
 #' Sampford, M.R. (1967). On sampling without replacement with unequal
 #'   probabilities of selection. \emph{Biometrika}, 54(3/4), 499-513.
 #'
-#' Grafstrom, A. (2009). Non-rejective implementations of the Sampford
+#' \enc{Grafström}{Grafstrom}, A. (2009). Non-rejective implementations of the Sampford
 #'   sampling design. \emph{Journal of Statistical Planning and Inference},
 #'   139(6), 2111-2114.
 #'
@@ -98,16 +99,27 @@
 #'
 #' \enc{Tillé}{Tille}, Y. (2006). \emph{Sampling Algorithms}. Springer.
 #'
-#' @section Near-certainty inclusion probabilities in CPS:
-#' The CPS fixed-point calibration converges geometrically for well-spread
-#' `pik`, but asymptotes at a non-zero defect when some `pik` are
-#' within a few decimal digits of 0 or 1 (e.g. 0.9999). When this happens the
-#' function emits a "CPS calibration did not reach tolerance" warning
-#' reporting the achieved `max_diff`. The realized first-order
-#' inclusion probabilities differ from the target by up to `max_diff`,
-#' typically 1e-5 or smaller for inputs in the 0.999-range, well within
-#' Monte Carlo error for most estimators. If the warning is unwanted,
-#' clip `pik` away from 0/1 before calling.
+#' @section Inclusion probabilities near 0 or 1 in CPS:
+#' The CPS calibration meets each `pik` to an absolute error of 1e-9,
+#' except near the bounds, where it works on the scale of the unit. A
+#' `pik` below 1e-3 is met to a relative error of 1e-6, and so is
+#' `1 - pik` for a `pik` above `1 - 1e-3`, so the weight `1 / pik` of a
+#' rare unit is right to the same order.
+#'
+#' When the calibration stops short of these tolerances it warns with
+#' class `sondage_warning_cps_calibration`. The warning gives the largest
+#' absolute gap between the realized first-order inclusion probabilities
+#' and `pik`, and the unit furthest from its own tolerance, which can be
+#' another unit. It can arise when `pik` sum to `n` only to rounding and
+#' the frame mixes units extremely close to 1 with units near 0, so that
+#' no design meets all the targets. Clip `pik` away from 0 and 1 before
+#' calling to avoid it.
+#'
+#' A design that selects more than half of the units is drawn through its
+#' complement, where a unit has odds of about `1 / pik`. A `pik` so small
+#' that these odds exceed the largest double (a `pik` below about 5e-309)
+#' is refused with an error of class `sondage_error_invalid_pik`, in the
+#' draw and in [joint_inclusion_prob()].
 #'
 #' @seealso [unequal_prob_wr()] for with-replacement designs,
 #'   [equal_prob_wor()] for equal probability designs,
@@ -172,6 +184,10 @@ unequal_prob_wor <- function(
     supports_prn = .method_supports_prn(method, "wor"),
     supported = c("poisson", "sps", "pareto")
   )
+  # eps is kept so that .stop_eps_removed() can say it was removed
+  if (...length()) {
+    .check_dots(...length(), ...names(), allowed = "eps")
+  }
 
   if (nrep == 1L) {
     .wor_sample(pik, method, prn = prn, ...)
@@ -193,8 +209,8 @@ unequal_prob_wor <- function(
 #' @param method The sampling method:
 #'   \describe{
 #'     \item{`"chromy"`}{Chromy's (1979) sequential PPS with minimum
-#'       replacement. Pairwise expectations \eqn{E(n_i n_j)} are
-#'       estimated by simulation.
+#'       replacement, started at a random unit of the circular list.
+#'       Pairwise expectations \eqn{E(n_i n_j)} are exact (Chauvet, 2021).
 #'       See [joint_expected_hits()]. Complexity: O(N + n).}
 #'     \item{`"multinomial"`}{Multinomial PPS (independent draws).
 #'       Units can be selected any number of times. Pairwise expectations
@@ -223,11 +239,15 @@ unequal_prob_wor <- function(
 #' @return An object of class `c("unequal_prob", "wr", "sondage_sample")`.
 #'   When `nrep = 1`, `$sample` is an integer vector and `$hits` is an
 #'   integer vector. When `nrep > 1`, `$sample` is a matrix (n x nrep) and
-#'   `$hits` is a matrix (N x nrep).
+#'   `$hits` is a matrix (N x nrep). See [sondage_sample].
 #'
 #' @references
 #' Chromy, J.R. (1979). Sequential sample selection methods.
 #'   \emph{Proceedings of the Survey Research Methods Section, ASA}, 401-406.
+#'
+#' Chauvet, G. (2021). A note on Chromy's sampling procedure.
+#'   \emph{Journal of Survey Statistics and Methodology}, 9(5), 1050-1061.
+#'   \doi{10.1093/jssam/smaa025}
 #'
 #' Chromy, J.R. (2009). Some generalizations of the Horvitz-Thompson
 #'   estimator. \emph{Proceedings of the Survey Research Methods Section,
@@ -271,6 +291,9 @@ unequal_prob_wr <- function(
     "method"
   )
   nrep <- .check_nrep_prn(nrep, prn, method, supports_prn = FALSE)
+  if (...length()) {
+    .check_dots(...length(), ...names())
+  }
 
   if (nrep == 1L) {
     switch(
@@ -438,7 +461,7 @@ unequal_prob_wr <- function(
   if (method %in% .batch_optimized_methods) {
     sample_data <- .cps_equal_fast_path(pik, nrep)
     if (is.null(sample_data)) {
-      design <- .Call(C_cps_design, as.double(pik))
+      design <- .cps_check_calibration(.Call(C_cps_design, as.double(pik)))
       sample_data <- .Call(C_cps_draw_batch, design, as.integer(nrep))
     }
   } else if (!fixed_size) {
@@ -515,4 +538,79 @@ unequal_prob_wr <- function(
     fixed_size = TRUE,
     prob_class = "unequal_prob"
   )
+}
+
+#' Warn from the CPS calibration diagnostic of the C code
+#'
+#' The C routines that calibrate CPS odds attach a list
+#' `"cps_calibration"` to their result when the calibration stops short
+#' of its tolerance, so the warning can be raised from R with a class
+#' and its fields. Two units are reported: the one with the largest
+#' absolute error, which bounds how far the realized first-order
+#' inclusion probabilities are from `pik`, and the one furthest from its
+#' own tolerance, which is relative near 0 and 1. The attribute is
+#' removed before `x` is returned.
+#'
+#' @param x The result of `C_cps_single`, `C_cps_design`, `C_cps_jip` or
+#'   `C_cps_jip_sub`.
+#' @param context A prefix naming the caller, or `""`.
+#' @noRd
+.cps_check_calibration <- function(x, context = "") {
+  d <- attr(x, "cps_calibration", exact = TRUE)
+  if (is.null(d)) {
+    return(x)
+  }
+  attr(x, "cps_calibration") <- NULL
+  if (!is.na(d$degenerate_unit)) {
+    # The odds of this unit left the range of a double and no table was
+    # built: x holds no draw and no joint probability
+    .abort(
+      sprintf(
+        paste0(
+          "%sCPS cannot represent pik = %.3g (unit %d) in a design that ",
+          "selects more than half of the units. Such a design is drawn ",
+          "through its complement, where this unit has odds of about ",
+          "1 / pik, beyond the largest double (about 1.8e308)."
+        ),
+        context, d$degenerate_pik, d$degenerate_unit
+      ),
+      class = "sondage_error_invalid_pik",
+      data = list(unit = d$degenerate_unit, pik = d$degenerate_pik),
+      call. = FALSE
+    )
+  }
+  high <- isTRUE(d$worst_pik > 0.5)
+  value <- if (high) 1 - d$worst_pik else d$worst_pik
+  .warn(
+    sprintf(
+      paste0(
+        "%sCPS calibration did not reach its tolerance after %d ",
+        "iterations. Realized first-order inclusion probabilities differ ",
+        "from pik by up to %.2e (unit %d). The unit furthest from its ",
+        "tolerance is unit %d, whose %s = %.2e is off by %.2e against a ",
+        "%s tolerance of %.0e."
+      ),
+      context, d$iterations, d$max_error, d$max_unit, d$worst_unit,
+      if (high) "1 - pik" else "pik", value, d$worst_error,
+      if (d$worst_relative) "relative" else "absolute",
+      # The relative tolerance is tolerance / 1e-3 (CPS_SMALL in C). The
+      # absolute one divided by the target is 0 for a subnormal target.
+      if (d$worst_relative) d$tolerance / 1e-3 else d$worst_tolerance
+    ),
+    if (d$near_boundary > 0L) {
+      sprintf(
+        paste0(
+          " %d unit(s) have pik within 1e-03 of 0 or 1 (first at unit ",
+          "%d). These are the usual cause, since pik that sum to n only ",
+          "to rounding can leave such a target out of reach. Clip pik ",
+          "away from the boundary before calling to avoid it."
+        ),
+        d$near_boundary, d$first_boundary
+      )
+    },
+    class = "sondage_warning_cps_calibration",
+    data = d,
+    call. = FALSE
+  )
+  x
 }

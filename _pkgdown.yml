@@ -16,6 +16,7 @@ reference:
   contents:
   - sondage-package
   - sondage_sample
+  - sondage_conditions
 
 - title: Sampling functions
   desc: Draw samples from finite populations.
@@ -25,6 +26,7 @@ reference:
   - unequal_prob_wor
   - unequal_prob_wr
   - balanced_wor
+  - balanced_wr
 
 - title: Design queries
   desc: Compute design quantities for variance estimation.
@@ -34,6 +36,12 @@ reference:
   - joint_inclusion_prob
   - joint_expected_hits
   - sampling_cov
+
+- title: Sample diagnostics
+  desc: Measure how well a realized sample is balanced, and find its spatial neighborhoods.
+  contents:
+  - sample_balance
+  - spread_neighbors
 
 - title: Extensibility
   desc: Register custom sampling methods.

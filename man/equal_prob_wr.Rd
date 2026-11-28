@@ -9,7 +9,7 @@ equal_prob_wr(N, n, method = "srs", nrep = 1L, prn = NULL, ...)
 \arguments{
 \item{N}{Population size (positive integer).}
 
-\item{n}{Sample size (non-negative integer).}
+\item{n}{Sample size (positive integer).}
 
 \item{method}{The sampling method. Currently only \code{"srs"}.}
 
@@ -26,7 +26,7 @@ additional arguments.}
 An object of class \code{c("equal_prob", "wr", "sondage_sample")}.
 When \code{nrep = 1}, \verb{$sample} is an integer vector and \verb{$hits} is an
 integer vector. When \code{nrep > 1}, \verb{$sample} is a matrix (n x nrep)
-and \verb{$hits} is a matrix (N x nrep).
+and \verb{$hits} is a matrix (N x nrep). See \link{sondage_sample}.
 }
 \description{
 Draws a simple random sample with replacement.

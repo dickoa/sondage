@@ -22,8 +22,8 @@ than silently rounded.}
 \item{method}{The sampling method:
 \describe{
 \item{\code{"chromy"}}{Chromy's (1979) sequential PPS with minimum
-replacement. Pairwise expectations \eqn{E(n_i n_j)} are
-estimated by simulation.
+replacement, started at a random unit of the circular list.
+Pairwise expectations \eqn{E(n_i n_j)} are exact (Chauvet, 2021).
 See \code{\link[=joint_expected_hits]{joint_expected_hits()}}. Complexity: O(N + n).}
 \item{\code{"multinomial"}}{Multinomial PPS (independent draws).
 Units can be selected any number of times. Pairwise expectations
@@ -56,7 +56,7 @@ supplying it is an error. Registered methods can opt into PRN support.}
 An object of class \code{c("unequal_prob", "wr", "sondage_sample")}.
 When \code{nrep = 1}, \verb{$sample} is an integer vector and \verb{$hits} is an
 integer vector. When \code{nrep > 1}, \verb{$sample} is a matrix (n x nrep) and
-\verb{$hits} is a matrix (N x nrep).
+\verb{$hits} is a matrix (N x nrep). See \link{sondage_sample}.
 }
 \description{
 Draws a sample with unequal selection probabilities, with replacement
@@ -80,6 +80,10 @@ s$hits
 \references{
 Chromy, J.R. (1979). Sequential sample selection methods.
 \emph{Proceedings of the Survey Research Methods Section, ASA}, 401-406.
+
+Chauvet, G. (2021). A note on Chromy's sampling procedure.
+\emph{Journal of Survey Statistics and Methodology}, 9(5), 1050-1061.
+\doi{10.1093/jssam/smaa025}
 
 Chromy, J.R. (2009). Some generalizations of the Horvitz-Thompson
 estimator. \emph{Proceedings of the Survey Research Methods Section,

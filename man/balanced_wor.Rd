@@ -22,8 +22,8 @@ balanced_wor(
 \code{\link[=unequal_prob_wor]{unequal_prob_wor()}} for the exact-0/1 handling of boundary
 values. The target sample size, \code{sum(pik)}, must be at least 1.}
 
-\item{aux}{An optional numeric matrix (N x p) of auxiliary balancing
-variables. Each column defines a balancing constraint. The sample
+\item{aux}{An optional numeric matrix or data frame (N x p) of
+auxiliary balancing variables. Each column defines a balancing constraint. The sample
 size constraint is always included automatically and \code{aux} specifies
 additional variables to balance on.
 When \code{NULL}, only the sample size is balanced (equivalent to an
@@ -36,7 +36,7 @@ sample sizes while balancing on \code{aux}. Requires \code{sum(pik)} within
 each stratum to be close to an integer for exact sizes. If not, a
 warning is issued and \code{fixed_size} is set to \code{FALSE}.}
 
-\item{spread}{An optional numeric matrix (N x d) of spatial
+\item{spread}{An optional numeric matrix or data frame (N x d) of spatial
 coordinates (or other spreading variables) for well-spread,
 spatially balanced sampling. Required by the built-in \code{"lpm2"}
 and \code{"scps"} methods, and supported by methods registered via
@@ -75,13 +75,17 @@ coordination} below. Cannot be combined with \code{nrep > 1}.}
 
 \item{...}{Additional arguments passed to methods:
 \describe{
-\item{\code{eps}}{Boundary tolerance (default \code{1e-10}): decides when
+\item{\code{eps}}{Boundary tolerance (default \code{1e-10}, at most
+\code{1e-6}): decides when
 an updated \emph{working} probability has numerically reached
 0 or 1 (during the cube flight phase, or during the pivotal
 steps of \code{"lpm2"} or \code{"scps"}). It never reclassifies the input.
 Supplied \code{pik} inside \verb{(0, eps]} or \verb{[1 - eps, 1)} are rejected. Only
 \code{pik} of exactly 0 or exactly 1 enter the algorithm as
-already-resolved units.}
+already-resolved units. A value within \code{eps} of 0 or 1 is set to
+it, which moves the unit's inclusion probability by up to \code{eps}.
+A draw whose size or stratum takes this moved is refused with
+\code{sondage_error_invalid_sample}.}
 \item{\code{condition_aux}}{Logical. If \code{TRUE}, pre-conditions \code{aux} to
 improve numerical stability with ill-conditioned or collinear
 auxiliary variables (default \code{FALSE}). Each column is centered and
@@ -101,6 +105,34 @@ When \code{nrep = 1}, \verb{$sample} is an integer vector of selected unit
 indices. When \code{nrep > 1}, \verb{$sample} is a matrix (n x nrep) for
 fixed-size designs, or a list of integer vectors when \code{fixed_size}
 is \code{FALSE} (e.g., stratified with non-integer per-stratum sizes).
+
+A \code{"cube"} design also has \verb{$balance}, a record of what the algorithm
+did, which the sample alone does not show:
+\describe{
+\item{\code{aux_used}}{The columns of \code{aux} the flight phase balanced
+on, as indices into \code{aux}. All columns unless \code{condition_aux = TRUE} dropped some. Empty when \code{aux} is \code{NULL}.}
+\item{\code{relaxed}}{A logical matrix with one row per balancing
+constraint, \code{"size"} (the sample size, or the stratum sizes with
+\code{strata}) and then the columns in \code{aux_used} (named by the column
+names of \code{aux}, or \code{V1}, \code{V2}, and so on), and one column per
+replicate. An entry is \code{TRUE} when the landing phase moved without
+enforcing that constraint, in at least one stratum with \code{strata}.
+A constraint marked \code{FALSE} holds exactly, up to rounding, over
+the units that can be selected: the estimate equals the total of
+the units with positive \code{pik} (positive \code{hits} in
+\code{\link[=balanced_wr]{balanced_wr()}}). A unit at 0 is never selected, so when a
+column is nonzero there the frame total is out of reach, and
+\code{\link[=sample_balance]{sample_balance()}}, which compares with the frame total, shows
+the gap. A constraint marked \code{TRUE} may still hold, and
+\code{\link[=sample_balance]{sample_balance()}} measures how far it is from its total. Bounds
+relaxed during landing are reported by their own warning, not
+here.}
+\item{\code{landing_units}}{An integer vector with, for each replicate,
+the number of units still undecided when the landing phase
+began.}
+}
+
+The other components are those of every design. See \link{sondage_sample}.
 }
 \description{
 Draws a balanced sample using the cube method (Deville & \enc{Tillé}{Tille}, 2004),
@@ -130,6 +162,14 @@ The sample size constraint is always placed first (never relaxed
 during landing). For stratified designs, within-stratum size
 constraints are also placed first.
 
+With \code{strata}, units left after the flight within each stratum go to a
+flight across strata, with one size constraint per stratum that still
+has them. A stratum with fewer than \code{ncol(aux) + 2} undecided units
+cannot fly on its own, so many small strata make that flight large:
+each step works on a window of about one unit per such stratum, and the
+cost grows faster than the square of the number of strata. Merging
+small strata keeps such designs fast.
+
 Joint inclusion probabilities are approximated via the high-entropy
 approximation (Brewer & Donadio, 2003). It uses only \code{pik}, so it ignores
 \code{aux}, \code{strata}, and \code{bounds}, and it returns the same matrix as for an
@@ -139,7 +179,10 @@ in each, two units of the same stratum never occur together. The
 marginal-defect warning of \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} does not detect this.
 For a stratified or strongly constrained design, prefer Monte Carlo
 estimates of the joint probabilities or a variance method suited to
-balanced sampling.
+balanced sampling. With strata whose \code{pik} do not sum to whole numbers
+the sample size is random, which the approximation cannot represent,
+so \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} and \code{\link[=sampling_cov]{sampling_cov()}} stop with an error of
+class \code{sondage_error_no_joint}.
 }
 \section{Inequality constraints}{
 
@@ -166,7 +209,8 @@ satisfied exactly. For structures with no exact integer solution,
 some three-way controlled rounding problems, or continuous-valued
 constraints that end the flight phase tight against a boundary,
 bounds that provably block the landing phase are relaxed one at a
-time, with a warning, and \code{E(s) = pik} still holds. In other words,
+time, with a warning of class \code{sondage_warning_bounds_relaxed} (see
+\link{sondage_conditions}), and \code{E(s) = pik} still holds. In other words,
 the bounds are guaranteed whenever no relaxation warning is
 raised.
 
@@ -193,8 +237,10 @@ are broken uniformly at random.
 
 Spreading variables should be on comparable scales, since
 nearness is plain Euclidean distance in the \code{spread} columns.
-Rescale them (e.g. with \code{\link[=scale]{scale()}}) when they are not. \code{"lpm2"} and
-\code{"scps"} use \code{spread} only: they do not accept \code{aux}, \code{strata}, or
+Rescale them (e.g. with \code{\link[=scale]{scale()}}) when they are not. A frame whose
+coordinate differences span more than about 300 orders of magnitude
+is refused. \code{"lpm2"} and
+\code{"scps"} use \code{spread} only, and do not accept \code{aux}, \code{strata}, or
 \code{bounds}. To exactly balance covariate totals \emph{and} spread
 spatially, register a method that supports both \code{aux} and \code{spread}
 (for example, a local-cube implementation). Running \code{"cube"} with
@@ -217,7 +263,8 @@ nearby units toward zero, so the design is \emph{not} high
 entropy and no joint-probability approximation is provided:
 \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} errors for these designs. Variance for
 well-spread samples is usually estimated with local-neighborhood
-estimators (e.g. \enc{Grafström}{Grafstrom} & Schelin, 2014).
+estimators (e.g. \enc{Grafström}{Grafstrom} & Schelin, 2014), whose
+neighborhoods \code{\link[=spread_neighbors]{spread_neighbors()}} returns.
 
 Both methods are \emph{spread-only}: neither exactly balances the totals
 of \code{aux}. They are dispatched by \code{balanced_wor()} because "spatially
@@ -232,13 +279,21 @@ eight columns, so a draw costs about O(N log N) time. Many units at
 the same distance, as with duplicated points, make the tree visit all of
 them, and a draw then approaches O(N^2). With more columns
 a tree prunes too little and LPM2 scans the undecided units instead, at
-O(N^2 * d) per draw. SCPS uses weighted quickselect to
-find the distance at which its maximal weights sum to one, avoiding a
-full sort of the remaining units at each step. Its expected cost is
-O(N^2 * d). Both implementations use O(N) workspace and store no
-distance matrix. Units at the cutoff distance share their weight
-equally, up to their feasibility bounds, and SCPS sorts that group only
-when one of its units cannot take an equal share.
+O(N^2 * d) per draw. SCPS gives weight only to the undecided units up
+to the distance at which its maximal weights sum to one, so each step
+visits the undecided units in increasing distance through the same
+k-d tree and stops there. With continuous spreading variables a step
+then touches a few units more than the number needed to absorb the
+weight, about (1 - p) / p of them when every unit has inclusion
+probability p. When many units tie at the cutoff
+distance, as with a 0/1 spreading variable, all of them receive weight,
+and a step scans the undecided units instead, with weighted quickselect
+for the cutoff, at O(N * d). Both routes find the same weights, so a
+sample drawn with \code{prn} does not depend on which one a step takes. Both
+implementations use O(N) workspace and store no distance matrix. Units
+at the cutoff distance share their weight equally, up to their
+feasibility bounds, and SCPS sorts that group only when one of its units
+cannot take an equal share.
 }
 
 \section{Sample coordination}{
@@ -334,11 +389,11 @@ method suitable for real-time sampling. \emph{Scandinavian Journal of
 Statistics}, 35(3), 466-483.
 \doi{10.1111/j.1467-9469.2008.00596.x}
 
-Deville, J.C. and \enc{Tillé}{Tille}, Y. (1998). Unequal probability
+Deville, J.-C. and \enc{Tillé}{Tille}, Y. (1998). Unequal probability
 sampling without replacement through a splitting method.
 \emph{Biometrika}, 85(1), 89-101.
 
-Deville, J.C. and \enc{Tillé}{Tille}, Y. (2004). Efficient balanced sampling: the
+Deville, J.-C. and \enc{Tillé}{Tille}, Y. (2004). Efficient balanced sampling: the
 cube method. \emph{Biometrika}, 91(4), 893-912.
 
 Chauvet, G. and \enc{Tillé}{Tille}, Y. (2006). A fast algorithm for balanced sampling.
@@ -380,6 +435,7 @@ Association}, 121(553), 796-806.
 \doi{10.1080/01621459.2025.2550667}
 }
 \seealso{
-\code{\link[=unequal_prob_wor]{unequal_prob_wor()}} for unbalanced designs,
-\code{\link[=inclusion_prob]{inclusion_prob()}} to compute inclusion probabilities from size measures.
+\code{\link[=unequal_prob_wor]{unequal_prob_wor()}} for unbalanced designs, \code{\link[=balanced_wr]{balanced_wr()}}
+for balanced sampling with replacement, \code{\link[=inclusion_prob]{inclusion_prob()}} to compute
+inclusion probabilities from size measures.
 }

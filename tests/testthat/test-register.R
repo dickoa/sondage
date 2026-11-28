@@ -72,7 +72,7 @@ test_that("register/unregister lifecycle works", {
   expect_false(is_registered_method("test_method"))
   expect_equal(length(registered_methods()), 0L)
 
-  register_method("test_method", "wor", sample_fn = identity)
+  register_method("test_method", "wor", sample_fn = function(x, ...) x)
   expect_true(is_registered_method("test_method"))
   expect_equal(registered_methods(), "test_method")
 
@@ -197,7 +197,9 @@ test_that("generic-owned arguments are not sent to undeclared formals", {
   s <- unequal_prob_wor(
     c(0.2, 0.3, 0.15, 0.35, 0.5, 0.5), method = "toy_no_eps"
   )
-  expect_no_error(joint_inclusion_prob(s, eps = 0.4))
+  # An eps the joint_fn does not take is refused, not silently dropped
+  expect_error(joint_inclusion_prob(s, eps = 0.4), "takes no 'eps'")
+  expect_no_error(joint_inclusion_prob(s))
 })
 
 test_that("sampling_cov works for registered WOR method with joint_fn", {
@@ -695,7 +697,7 @@ test_that("method_spec tracks register/unregister lifecycle", {
   register_method(
     "test_spec",
     "wor",
-    sample_fn = identity,
+    sample_fn = function(x, ...) x,
     fixed_size = FALSE,
     supports_prn = TRUE
   )
@@ -1258,7 +1260,8 @@ test_that("method_spec reports supports_aux = FALSE for wor/wr methods", {
 
   expect_false(method_spec("toy_wor")$supports_aux)
   expect_false(method_spec("brewer")$supports_aux)
-  expect_true(method_spec("cube")$supports_aux)
+  # "cube" is also a method of balanced_wr(), hence the dispatcher
+  expect_true(method_spec("cube", dispatcher = "balanced_wor")$supports_aux)
 })
 
 # Unknown method still errors
@@ -1370,7 +1373,7 @@ test_that("variance_family consistency matrix is enforced", {
       sample_fn = toy_wr_sample,
       variance_family = "srs"
     ),
-    '"wr" or "unsupported"'
+    '"wr", "pmr" or "unsupported"'
   )
   # balanced allows only pps_brewer / unsupported
   expect_error(
@@ -1380,7 +1383,7 @@ test_that("variance_family consistency matrix is enforced", {
       sample_fn = toy_wor_sample,
       variance_family = "srs"
     ),
-    '"pps_brewer" or "unsupported"'
+    '"pps_brewer", "balanced", "spatial" or "unsupported"'
   )
   expect_false(is_registered_method("vf_bad"))
 })
@@ -1937,7 +1940,9 @@ test_that("a demoted fixed-size balanced method receives a whole n", {
   )
   expect_false(s$fixed_size)
   expect_identical(seen_n, 3L)
-  expect_identical(s$n, 3L)
+  # The design records the expected size of a random-size design,
+  # sum(pik), as the built-in cube does; sample_fn still gets the whole n
+  expect_identical(s$n, sum(pik))
   expect_length(s$sample, 3L)
 })
 

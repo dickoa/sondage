@@ -12,17 +12,22 @@ dispatchers (e.g. \code{"brewer"}, \code{"cube"}, \code{"srs"}).}
 
 \item{dispatcher}{Optional sampling entry point. One of
 \code{"equal_prob_wor"}, \code{"equal_prob_wr"}, \code{"unequal_prob_wor"},
-\code{"unequal_prob_wr"}, or \code{"balanced_wor"}. Required when \code{name}
-is available through more than one entry point, as with \code{"srs"}
-and \code{"systematic"}. Values must match exactly.}
+\code{"unequal_prob_wr"}, \code{"balanced_wor"}, or \code{"balanced_wr"}. Required
+when \code{name} is available through more than one entry point, as with
+\code{"srs"}, \code{"systematic"} and \code{"cube"}. Values must match exactly.}
 }
 \value{
 A list with elements \code{dispatcher} (the sampling entry point),
-\code{type} (\code{"wor"}, \code{"wr"}, or \code{"balanced"}), \code{fixed_size} (logical),
-\code{variance_family} (one of
-\code{"srs"}, \code{"pps_brewer"}, \code{"poisson"}, \code{"wr"}, \code{"unsupported"}, or
-\code{NULL} for a registered method that did not declare one, as
-\code{\link[=register_method]{register_method()}} describes), \code{supports_prn} (logical), \code{supports_aux}
+\code{type} (\code{"wor"}, \code{"wr"}, \code{"balanced"}, or \code{"balanced_wr"} for
+\code{\link[=balanced_wr]{balanced_wr()}}), \code{fixed_size} (logical),
+\code{variance_family} (one of \code{"srs"}, \code{"pps_brewer"}, \code{"poisson"},
+\code{"wr"}, \code{"systematic"}, \code{"balanced"}, \code{"spatial"}, \code{"pmr"},
+\code{"unsupported"}, or \code{NULL} for a registered method that did not
+declare one), \code{joint_probabilities} (\code{"exact"}, \code{"approximate"},
+\code{"simulated"} or \code{"none"}, or \code{NULL} for a registered method with a
+\code{joint_fn} that did not declare it), \code{joint_zeros} (\code{"none"},
+\code{"possible"} or \code{"unknown"}), as \code{\link[=register_method]{register_method()}} describes them,
+\code{supports_prn} (logical), \code{supports_aux}
 (logical), \code{supports_strata} (logical), \code{supports_spread}
 (logical), and \code{probabilities} (where the method sits in the
 first-order probability taxonomy: \code{"exact"} for every built-in
@@ -41,9 +46,36 @@ error rather than silently selecting one variant.
 Return the capabilities of a sampling method. Works for built-in
 methods and methods added via \code{\link[=register_method]{register_method()}}.
 }
+\section{Declarations that vary with the design}{
+
+\code{joint_probabilities} and \code{joint_zeros} describe a method in general.
+Where the joint quantities of a method depend on the design, the field
+gives the general case and this section states the exceptions, so a
+field is not a claim about every matrix. Two built-in methods have
+such exceptions.
+
+For \code{"brewer"}, \code{joint_probabilities} is \code{"approximate"}: approximate
+in general, and exact when two draws remain after the units with
+\code{pik} equal to 1. \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} and \code{\link[=sampling_cov]{sampling_cov()}} then
+return the exact joint probabilities, that is whenever
+\code{round(sum(pik[pik > 0 & pik < 1])) == 2} for the \code{pik} of the design,
+or the \code{pik} given to \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. The units removed are
+those with \code{pik} exactly 1, which the sampler takes first, and units at
+exactly 0 never enter. No other value counts as resolved, and the
+\code{eps} argument of \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} plays no part in the rule.
+The rule is part of the package's contract, and its tests pin it.
+
+For \code{"cube"} of \code{\link[=balanced_wor]{balanced_wor()}}, \code{joint_probabilities} is
+\code{"approximate"}, except for a design of random size, drawn with
+strata whose \code{pik} do not sum to whole numbers, which has no joint
+probabilities: \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} and \code{\link[=sampling_cov]{sampling_cov()}} stop with
+an error of class \code{sondage_error_no_joint}.
+}
+
 \examples{
 method_spec("brewer")
-method_spec("cube")
+method_spec("cube", dispatcher = "balanced_wor")
+method_spec("cube", dispatcher = "balanced_wr")$type
 method_spec("srs", dispatcher = "equal_prob_wr")
 method_spec("systematic", dispatcher = "equal_prob_wor")
 method_spec("nonexistent")

@@ -298,6 +298,8 @@ test_that("equal-prob systematic JIP differs from SRS", {
 
 test_that("high-entropy JIP warns on large marginal defect", {
   # Skewed pik with n = 2 gives defect/n of about 6.9%, which warns
+  # sps, not brewer: Brewer's method with two draws has exact joint
+  # probabilities, and these frames sum to 2; sps keeps the approximation
   pik_skewed <- c(
     0.190194,
     0.702073,
@@ -308,7 +310,7 @@ test_that("high-entropy JIP warns on large marginal defect", {
     0.109806,
     0.056256
   )
-  s <- unequal_prob_wor(pik_skewed, method = "brewer")
+  s <- unequal_prob_wor(pik_skewed, method = "sps")
   expect_warning(joint_inclusion_prob(s), "marginal defect")
 })
 
@@ -586,8 +588,10 @@ test_that("sampled_only errors for random-size batch WOR designs", {
   )
 })
 
-test_that("sampled_only skips marginal defect warning for HE", {
-  # This pik vector triggers marginal defect warning when sampled_only=FALSE
+test_that("sampled_only gives the same marginal defect warning for HE", {
+  # This pik vector triggers the marginal defect warning. The sampled-only
+  # route skipped it until the row sums were computed without the full
+  # matrix; both routes now warn on the same designs.
   pik_skewed <- c(
     0.190194,
     0.702073,
@@ -598,9 +602,12 @@ test_that("sampled_only skips marginal defect warning for HE", {
     0.109806,
     0.056256
   )
-  s <- unequal_prob_wor(pik_skewed, method = "brewer")
+  # sps, not brewer: Brewer's method with two draws has exact joint
+  # probabilities, and these frames sum to 2; sps keeps the approximation
+  s <- unequal_prob_wor(pik_skewed, method = "sps")
   expect_warning(joint_inclusion_prob(s), "marginal defect")
-  expect_no_warning(joint_inclusion_prob(s, sampled_only = TRUE))
+  expect_warning(joint_inclusion_prob(s, sampled_only = TRUE),
+                 class = "sondage_warning_high_entropy_defect")
 })
 
 test_that("sampled_only works with HE certainty units", {
@@ -864,9 +871,14 @@ cps_exact_jip <- function(pik) {
   v <- pik > 0 & pik < 1
   pv <- pik[v]
   Jw <- cps_enum(d$w, d$n_work)
-  J <- outer(pik, pik)
-  J[v, v] <- if (d$use_complement) outer(pv, pv, "+") - 1 + Jw else Jw
-  diag(J) <- pik
+  # The law of the calibrated design, marginals included: in the
+  # complement design a unit is drawn when the working design leaves it
+  # out
+  r <- as.numeric(pik >= 1)
+  r[v] <- if (d$use_complement) 1 - diag(Jw) else diag(Jw)
+  J <- outer(r, r)
+  J[v, v] <- if (d$use_complement) outer(r[v], r[v], "+") - 1 + Jw else Jw
+  diag(J) <- r
   J
 }
 
@@ -878,7 +890,13 @@ test_that("CPS joint probabilities are exact for near-equal odds", {
       p <- base + sp * seq(-4.5, 4.5)
       s <- unequal_prob_wor(p, method = "cps")
       J <- joint_inclusion_prob(s)
-      expect_lt(max(abs(J - cps_exact_jip(p))), 1e-10)
+      L <- cps_exact_jip(p)
+      # Pairs to 1e-10: Aires' identity loses DBL_EPSILON over the
+      # relative gap of the odds, 2e-11 just above the gap where the
+      # subtraction-free form takes over. The diagonal has no such loss.
+      expect_lt(max(abs(J - L)), 1e-10)
+      expect_lt(max(abs(diag(J) - diag(L))), 1e-13)
+      expect_lt(max(abs(diag(J) - p)), 1e-9)
       s$sample <- c(2L, 5L, 9L)
       expect_identical(
         unname(joint_inclusion_prob(s, sampled_only = TRUE)),

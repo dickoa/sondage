@@ -72,8 +72,8 @@ test_that("srs rejects invalid input", {
 })
 
 test_that("srs handles edge cases", {
-  idx <- equal_prob_wor(10, 0)$sample
-  expect_length(idx, 0)
+  # A fixed-size design of size 0 is refused, as in unequal_prob_wor()
+  expect_error(equal_prob_wor(10, 0), "n = 0")
 
   idx <- equal_prob_wor(5, 5)$sample
   expect_equal(sort(idx), 1:5)
@@ -321,15 +321,14 @@ test_that("equal_prob_wr rejects prn (not supported)", {
   )
 })
 
-test_that("systematic equal-prob with n=0 returns empty sample", {
-  s <- equal_prob_wor(10, 0, method = "systematic")
+test_that("fixed-size equal-prob designs refuse n = 0, Bernoulli keeps it", {
+  # Size 0 was accepted here and refused by the unequal-probability and
+  # balanced dispatchers; a random-size design may have expected size 0,
+  # as poisson may
+  expect_error(equal_prob_wor(10, 0, method = "systematic"), "n = 0")
+  expect_error(equal_prob_wr(10, 0), "n = 0")
+  expect_error(equal_prob_wor(10, 0, nrep = 3), "n = 0")
+  s <- equal_prob_wor(10, 0, method = "bernoulli")
   expect_length(s$sample, 0)
-  expect_equal(s$n, 0)
-})
-
-test_that("srs equal-prob WR with n=0 returns empty sample", {
-  s <- equal_prob_wr(10, 0)
-  expect_length(s$sample, 0)
-  expect_equal(s$n, 0)
-  expect_equal(sum(s$hits), 0)
+  expect_identical(s$n, 0)
 })

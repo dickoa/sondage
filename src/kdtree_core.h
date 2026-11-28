@@ -172,9 +172,10 @@ static int kd_build_node(KdTree *t, int lo, int hi, int parent) {
     return k;
 }
 
-/* Build the tree over the units with 0 < prob < 1 (the units a pivotal
- * draw starts with undecided). All memory comes from R_alloc. */
-static KdTree *kd_build(const double *z, int N, int d, const double *prob) {
+/* Build the tree over the n distinct units listed in ids (0-based). All
+ * memory comes from R_alloc. */
+static KdTree *kd_build_ids(const double *z, int N, int d, const int *ids,
+                            int n) {
     KdTree *t = (KdTree *)R_alloc(1, sizeof(KdTree));
     t->z = z;
     t->N = N;
@@ -189,15 +190,18 @@ static KdTree *kd_build(const double *z, int N, int d, const double *prob) {
     t->n_ties = 0;
     t->margin = 1.0 + 8.0 * (double)(d + 1) * DBL_EPSILON;
 
-    int n = 0;
     for (int i = 0; i < N; i++) {
         t->leaf_of[i] = -1;
-        if (prob[i] > 0.0 && prob[i] < 1.0) {
-            t->perm[n++] = i;
-            t->alive[i] = 1;
-        } else {
-            t->alive[i] = 0;
+        t->alive[i] = 0;
+    }
+    for (int k = 0; k < n; k++) {
+        int i = ids[k];
+        if (i < 0 || i >= N || t->alive[i]) {
+            error("internal error: k-d tree unit ids must be distinct "
+                  "and in range");
         }
+        t->perm[k] = i;
+        t->alive[i] = 1;
     }
     t->n_units = n;
 
@@ -216,13 +220,25 @@ static KdTree *kd_build(const double *z, int N, int d, const double *prob) {
     return t;
 }
 
+/* Build the tree over the units with 0 < prob < 1 (the units a pivotal
+ * draw starts with undecided), in increasing unit order. */
+static inline KdTree *kd_build(const double *z, int N, int d,
+                                const double *prob) {
+    int *ids = (int *)R_alloc(N > 0 ? N : 1, sizeof(int));
+    int n = 0;
+    for (int i = 0; i < N; i++) {
+        if (prob[i] > 0.0 && prob[i] < 1.0) ids[n++] = i;
+    }
+    return kd_build_ids(z, N, d, ids, n);
+}
+
 /* Restore the build-time live set, for the next replicate. */
-static void kd_reset(KdTree *t) {
+static inline void kd_reset(KdTree *t) {
     memcpy(t->alive, t->alive0, (size_t)t->N);
     for (int k = 0; k < t->n_node; k++) t->node[k].live = t->live0[k];
 }
 
-static void kd_remove(KdTree *t, int id) {
+static inline void kd_remove(KdTree *t, int id) {
     if (!t->alive[id]) return;
     t->alive[id] = 0;
     for (int k = t->leaf_of[id]; k >= 0; k = t->node[k].parent) {
@@ -250,10 +266,11 @@ static inline double kd_box_bound(const KdTree *t, int k, int q) {
     return bound;
 }
 
-/* Collect in t->ties every live unit other than q at the minimum
- * distance from q, in tree order. Returns the number of ties (0 when q
- * is the only live unit). */
-static int kd_nearest(KdTree *t, int q) {
+/* Collect in t->ties every live unit other than `skip` at the minimum
+ * distance from q, in tree order. Returns the number of ties (0 when no
+ * other live unit exists). Pass skip = -1 to keep q itself, which is then
+ * found at distance 0 when it is live. */
+static int kd_search(KdTree *t, int q, int skip) {
     const double *z = t->z;
     const int N = t->N;
     const int d = t->d;
@@ -275,7 +292,7 @@ static int kd_nearest(KdTree *t, int q) {
         if (nd->left < 0) {
             for (int i = nd->lo; i < nd->hi; i++) {
                 const int id = t->perm[i];
-                if (!t->alive[id] || id == q) continue;
+                if (!t->alive[id] || id == skip) continue;
                 double dist = kd_dist(z, N, d, id, q, best);
                 if (dist < best) {
                     best = dist;
@@ -309,6 +326,18 @@ static int kd_nearest(KdTree *t, int q) {
         }
     }
     return t->n_ties;
+}
+
+/* Nearest live units to q, q itself excluded (the pivotal method's
+ * query). */
+static inline int kd_nearest(KdTree *t, int q) {
+    return kd_search(t, q, q);
+}
+
+/* Nearest live units to q, q itself included: the units of the cell that
+ * q belongs to when the live units are a sample. */
+static inline int kd_nearest_all(KdTree *t, int q) {
+    return kd_search(t, q, -1);
 }
 
 #endif

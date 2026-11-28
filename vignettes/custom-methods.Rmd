@@ -18,7 +18,7 @@ knitr::opts_chunk$set(
 
 ## Overview
 
-`sondage` ships with 17 built-in sampling methods across its five dispatchers, but researchers and agencies often need algorithms that are not included. The registration API lets you plug a custom unequal probability or balanced sampling method into the existing dispatchers and generics without modifying the package source.
+`sondage` ships with 18 built-in sampling methods across its six dispatchers (15 names, since `srs`, `systematic` and `cube` each serve two dispatchers), but researchers and agencies often need algorithms that are not included. The registration API lets you plug a custom unequal probability or balanced sampling method into the existing dispatchers and generics without modifying the package source.
 
 After registering a method, it participates in the same dispatcher and sample-object API as built-in methods. Joint-probability and covariance queries are available when the registration supplies a `joint_fn`.
 
@@ -29,17 +29,19 @@ A single call to `register_method()` adds a new method:
 ```r
 library(sondage)
 register_method(
-  name,                     # unique method name (character)
-  type = "wor",             # "wor", "wr", or "balanced"
-  sample_fn,                # function(pik/hits, n, ...) -> integer indices
-  joint_fn = NULL,          # function(pik/hits, sample_idx, ...) -> matrix
-  fixed_size = TRUE,        # required for with-replacement methods
-  variance_family = NULL,   # declared variance-estimation family (optional)
-  supports_prn = NULL,      # permanent random-number support?
-  supports_aux = NULL,      # balanced only: balancing-variable support?
-  supports_strata = NULL,   # balanced only: stratification support?
-  supports_spread = NULL,   # balanced only: spatial-spreading support?
-  probabilities = "unknown" # exact, approximate, or unknown (the default)
+  name,                        # unique method name (character)
+  type = "wor",                # "wor", "wr", or "balanced"
+  sample_fn,                   # function(pik/hits, n, ...) -> integer indices
+  joint_fn = NULL,             # function(pik/hits, sample_idx, ...) -> matrix
+  fixed_size = TRUE,           # required for with-replacement methods
+  variance_family = NULL,      # class of the design, for variance (optional)
+  supports_prn = NULL,         # permanent random-number support?
+  supports_aux = NULL,         # balanced only: balancing-variable support?
+  supports_strata = NULL,      # balanced only: stratification support?
+  supports_spread = NULL,      # balanced only: spatial-spreading support?
+  probabilities = "unknown",   # exact, approximate, or unknown (the default)
+  joint_probabilities = NULL,  # exact, approximate, simulated, or none
+  joint_zeros = NULL           # zero joints: none, possible, or unknown
 )
 ```
 
@@ -50,17 +52,19 @@ The callback contracts are:
 - A balanced method uses **`sample_fn(pik, n = NULL, aux = NULL, ...)`**, where `aux` is the auxiliary balancing matrix passed to `balanced_wor()` (or `NULL`).
 - The optional joint callback follows the same naming distinction: **`joint_fn(pik, sample_idx = NULL, ...)`** returns joint inclusion probabilities for WOR and balanced methods, while **`joint_fn(hits, sample_idx = NULL, ...)`** returns joint expected hits for WR methods. It returns an $N \times N$ matrix when `sample_idx` is `NULL`, or the corresponding submatrix otherwise.
 
-The dispatcher validates that sample indices are finite integers in range and obey the replacement and sample-size rules. It also checks that joint results are finite numeric matrices with the expected dimensions and symmetry. Statistical properties remain the method author's responsibility.
+The dispatcher validates that sample indices are finite integers in range and obey the replacement and sample-size rules. A sample may never contain a unit whose `pik` or `hits` is exactly 0. A WOR or balanced sample must also contain every unit whose `pik` is exactly 1, as described with `probabilities` below. The dispatcher also checks that joint results are finite numeric matrices with the expected dimensions and symmetry. Statistical properties remain the method author's responsibility.
 
 Capability flags describe what the method can do, and the dispatchers enforce them. `NULL` means unspecified: it resolves to `FALSE`, except that `supports_aux` resolves to `TRUE` for a balanced method. Any method may set `supports_prn`. Only balanced methods may set `supports_aux`, `supports_strata`, and `supports_spread`, and supplying one of these for a WOR or WR method is an error, even when its value is `FALSE`.
 
 A method that sets `supports_prn = TRUE` receives a validated `prn` vector for sample coordination. Otherwise supplying `prn` is an error. A `"balanced"` method only receives a `strata` argument when registered with `supports_strata = TRUE`, a `spread` argument (spatial coordinates) when registered with `supports_spread = TRUE`, and a `prn` argument when registered with `supports_prn = TRUE` and the caller supplies one. Declare each of them with a `NULL` default. Spread-only methods that never look at balancing variables should declare `supports_aux = FALSE`. In every case, passing a design input to a method without the matching capability is an error, because silently dropping `prn`, `aux`, `strata`, or `spread` would change the requested design. The simplest balanced registration therefore needs nothing beyond `aux`. The cube method's `bounds` interface is currently built-in only, registered balanced methods cannot opt into `bounds`.
 
-`variance_family` declares how design-based variance should be estimated for samples drawn with the method: `"srs"`, `"pps_brewer"`, `"poisson"`, `"wr"`, or `"unsupported"`. `sondage` does not use it itself, but packages that export samples for variance estimation do. Without a declaration they must infer a treatment from `type` and `fixed_size`, and for a random-size WOR method no safe inference exists because a Poisson-type method (independent selections) and a correlated random-size scheme need different estimators. The declaration is an assertion the author is responsible for and `?register_method` lists the constraints between `variance_family`, `type`, and `fixed_size`, and Example 1 shows how to check a declaration by simulation. When in doubt, declare `"unsupported"` rather than guess.
+`variance_family` declares the class of the design, which decides how design-based variance may be estimated for samples drawn with the method. The values are `"srs"`, `"pps_brewer"`, `"poisson"`, `"wr"`, `"systematic"`, `"balanced"` (balanced on auxiliary totals, as the cube method is), `"spatial"` (spread over a space, as the local pivotal method is), `"pmr"` (minimum replacement, as Chromy's method is), and `"unsupported"`. `sondage` does not use it itself, but packages that export samples for variance estimation do. Without a declaration they must infer a treatment from `type` and `fixed_size`, and for a random-size WOR method no safe inference exists because a Poisson-type method (independent selections) and a correlated random-size scheme need different estimators. The declaration is an assertion the author is responsible for and `?register_method` lists the constraints between `variance_family`, `type`, and `fixed_size`, and Example 1 shows how to check a declaration by simulation. When in doubt, declare `"unsupported"` rather than guess.
+
+Two further declarations describe the joint quantities. `joint_probabilities` says how `joint_fn` computes them, as `"exact"`, `"approximate"` (such as the high-entropy approximation of `he_jip()`), or `"simulated"`. A method without `joint_fn` reports `"none"`. `joint_zeros` says whether a pair of units can have a zero joint inclusion probability, or zero joint expected hits, which rules out variance forms that divide by them. Systematic sampling has such pairs on many frames, so the built-in systematic methods declare `"possible"`. Zeros that the sample size forces in every design, as when only one place is left after the certainty units, do not count. The default, `"unknown"`, makes no claim.
 
 `probabilities` places the method in the first-order probability taxonomy. Use `"exact"` when the true first-order inclusion probabilities equal the `pik` passed to a WOR callback, or the expected hits equal the `hits` passed to a WR callback, as they do for Sampford and the cube method. Use `"approximate"` when the method honors its input to a documented approximation, as Pareto and sequential Poisson order sampling do. Use `"unknown"`, the default, when the input only steers the selection. Successive sampling with `sample.int(prob = pik, replace = FALSE)` belongs to this last tier because its true inclusion probabilities differ from `pik`. The same draw with replacement does honor expected hits, so a multinomial-style `"wr"` method declares `"exact"`.
 
-The tier matters to packages that use `1/pik` as design weights. For an `"unknown"` method, those weights are systematically biased rather than merely noisy. A downstream package may therefore read the tier through `method_spec()` and refuse the method for weighted estimation instead of asserting probabilities the design never had. The default is deliberately strict. If you have not established which tier your method is in, its selection probabilities are unknown. Sampling through sondage itself is unaffected because the declaration describes the method and never disables it. As with `variance_family`, the method author is responsible for the declaration. The simulation below shows how to check it.
+The tier matters to packages that use `1/pik` as design weights. For an `"unknown"` method, those weights are systematically biased rather than merely noisy. A downstream package may therefore read the tier through `method_spec()` and refuse the method for weighted estimation instead of asserting probabilities the design never had. The default is deliberately strict. If you have not established which tier your method is in, its selection probabilities are unknown. The declaration describes the method and never disables it. sondage checks one consequence of it on every draw. A unit with `pik` exactly 1 is in every sample of a design whose inclusion probabilities are `pik`, so a sample that leaves one out is refused for an `"exact"` method and draws the warning `sondage_warning_certainty_missed` for an `"approximate"` one. An `"unknown"` method reads `pik` as a weight only and is not checked. Beyond that, as with `variance_family`, the method author is responsible for the declaration. The simulation below shows how to check it.
 
 Helper functions `registered_methods()`, `is_registered_method()`, and `unregister_method()` manage the registry.
 
@@ -113,12 +117,13 @@ library(sondage)
 
 register_method(
   "random_pivotal",
-  type            = "wor",
-  sample_fn       = random_pivotal_sample,
-  joint_fn        = he_jip,
-  fixed_size      = TRUE,
-  variance_family = "pps_brewer",
-  probabilities   = "exact"
+  type                = "wor",
+  sample_fn           = random_pivotal_sample,
+  joint_fn            = he_jip,
+  fixed_size          = TRUE,
+  variance_family     = "pps_brewer",
+  probabilities       = "exact",
+  joint_probabilities = "approximate"
 )
 ```
 
@@ -197,12 +202,13 @@ tille_joint <- function(pik, sample_idx = NULL, ...) {
 
 register_method(
   "tille",
-  type            = "wor",
-  sample_fn       = tille_sample,
-  joint_fn        = tille_joint,
-  fixed_size      = TRUE,
-  variance_family = "pps_brewer",
-  probabilities   = "exact"
+  type                = "wor",
+  sample_fn           = tille_sample,
+  joint_fn            = tille_joint,
+  fixed_size          = TRUE,
+  variance_family     = "pps_brewer",
+  probabilities       = "exact",
+  joint_probabilities = "exact"
 )
 
 pik <- inclusion_prob(c(2, 3, 4, 5, 6, 7, 8, 9), n = 4)
@@ -244,11 +250,13 @@ custom_multinomial_joint <- function(hits, sample_idx = NULL, ...) {
 
 register_method(
   "custom_multinomial",
-  type            = "wr",
-  sample_fn       = custom_multinomial_sample,
-  joint_fn        = custom_multinomial_joint,
-  variance_family = "wr",
-  probabilities   = "exact"
+  type                = "wr",
+  sample_fn           = custom_multinomial_sample,
+  joint_fn            = custom_multinomial_joint,
+  variance_family     = "wr",
+  probabilities       = "exact",
+  joint_probabilities = "exact",
+  joint_zeros         = "none"
 )
 
 hits <- expected_hits(c(2, 3, 5, 10), n = 4)
@@ -278,7 +286,9 @@ constraint prepended), so we `cbind(pik, aux)` ourselves because
 `samplecube()` expects the size constraint as a balancing column.
 We also pass `he_jip` as the `joint_fn`, which is exactly what the
 built-in method uses. Like the built-in, this approximation depends only
-on `pik` and ignores the balancing constraints.
+on `pik` and ignores the balancing constraints, so the registration
+declares `joint_probabilities = "approximate"`. The family is
+`"balanced"`, as for the built-in cube.
 
 ```{r cube-lp, eval = requireNamespace("sampling", quietly = TRUE)}
 cube_lp_sample <- function(pik, n = NULL, aux = NULL, ...) {
@@ -288,11 +298,12 @@ cube_lp_sample <- function(pik, n = NULL, aux = NULL, ...) {
 
 register_method(
   "cube_lp",
-  type            = "balanced",
-  sample_fn       = cube_lp_sample,
-  joint_fn        = he_jip,
-  variance_family = "pps_brewer",
-  probabilities   = "exact"
+  type                = "balanced",
+  sample_fn           = cube_lp_sample,
+  joint_fn            = he_jip,
+  variance_family     = "balanced",
+  probabilities       = "exact",
+  joint_probabilities = "approximate"
 )
 
 pik <- inclusion_prob(c(2, 3, 4, 5, 6, 7, 8, 9), n = 4)
@@ -309,7 +320,10 @@ To support stratification as well, register with
 sampler. The dispatcher passes `strata` as dense integer labels
 `1:H` (only when the caller supplies them), and demotes
 `fixed_size` with a warning when per-stratum `sum(pik)` is not
-close to an integer, mirroring the built-in method.
+close to an integer, mirroring the built-in method. Otherwise a
+fixed-size method must select `round(sum(pik[strata == h]))` units
+in each stratum `h`, and `balanced_wor()` refuses a sample that misses
+any stratum's take, even when its total is right.
 
 ```{r cube-lp-strata, eval = requireNamespace("sampling", quietly = TRUE)}
 cube_lp_stratified <- function(pik, n = NULL, aux = NULL, strata = NULL, ...) {
@@ -322,12 +336,13 @@ cube_lp_stratified <- function(pik, n = NULL, aux = NULL, strata = NULL, ...) {
 
 register_method(
   "cube_lp_str",
-  type            = "balanced",
-  sample_fn       = cube_lp_stratified,
-  joint_fn        = he_jip,
-  variance_family = "pps_brewer",
-  supports_strata = TRUE,
-  probabilities   = "exact"
+  type                = "balanced",
+  sample_fn           = cube_lp_stratified,
+  joint_fn            = he_jip,
+  variance_family     = "balanced",
+  supports_strata     = TRUE,
+  probabilities       = "exact",
+  joint_probabilities = "approximate"
 )
 
 pik <- rep(0.5, 8)
@@ -360,8 +375,8 @@ its sibling LPM1 [@grafstrom2012], which differs only in the pair
 rule: a random undecided unit competes with its nearest undecided
 neighbor *only when the two are mutual nearest neighbors*,
 giving slightly better spread at extra cost. The in-house SCPS core uses
-the maximal-weight rule of @grafstrom2012scps with a weighted quickselect
-distance cutoff. Methods not shipped in `sondage`, such as local cube, can
+the maximal-weight rule of @grafstrom2012scps, with its distance cutoff
+found by a k-d tree search. Methods not shipped in `sondage`, such as local cube, can
 still be supplied through the same registration contract.
 
 ```{r lpm1-fn}
@@ -415,7 +430,7 @@ register_method(
   "lpm1",
   type             = "balanced",
   sample_fn        = lpm1_sample,
-  variance_family  = "unsupported",
+  variance_family  = "spatial",
   supports_aux     = FALSE,
   supports_spread  = TRUE,
   probabilities    = "exact"
@@ -464,8 +479,12 @@ nearby joint probabilities toward zero), so `joint_fn` is usually
 left as `NULL` and `joint_inclusion_prob()` / `sampling_cov()`
 will error for these methods. In practice, variance for spatially
 balanced samples is estimated with local-neighborhood estimators
-such as the local mean estimator of @grafstrom2014, which `sondage`
-does not implement yet.
+such as the local mean estimator of @grafstrom2014. `sondage` does not
+compute that estimator, and `spread_neighbors()` returns the sampled
+neighbors it sums over. The registration therefore declares
+`variance_family = "spatial"`, as the built-in `"lpm2"` and `"scps"` do,
+which tells a consumer that such a form applies. Without a `joint_fn`,
+`method_spec("lpm1")$joint_probabilities` is `"none"`.
 
 ```{r lpm1-cleanup, include = FALSE}
 unregister_method("lpm1")

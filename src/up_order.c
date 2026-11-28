@@ -151,7 +151,7 @@ SEXP C_up_systematic(SEXP pik) {
 
   int n_walk = 0;
   if (n_select > 0) {
-    n_walk = sys_rescale(v, N, n_select, bump);
+    n_walk = sys_rescale(v, N, n_select, bump, NULL);
     if (n_walk < 0)
       error("systematic sampling found no units to carry %d selections",
             n_select);
@@ -163,11 +163,12 @@ SEXP C_up_systematic(SEXP pik) {
 
   int n_walked = 0;
   if (n_walk > 0) {
-    const int last = sys_last_active(v, N);
+    sys_point *end = (sys_point *)R_alloc(N, sizeof(sys_point));
+    sys_arcs(v, N, n_walk, end);
     GetRNGstate();
     const double u = unif_rand();
     PutRNGstate();
-    n_walked = sys_walk(v, N, n_walk, last, u, sel);
+    n_walked = sys_walk(v, end, N, u, sel);
   }
 
   if (n_certain + (n_select - n_walk) + n_walked != total) {
@@ -227,17 +228,18 @@ SEXP C_up_wr_systematic(SEXP r_e, SEXP r_n) {
   double *f = (double *)R_alloc(N, sizeof(double));
   int *sel = (int *)R_alloc(N, sizeof(int));
 
-  const int n_frac = sys_split_hits(e, N, n, m, f);
+  const int n_frac = sys_split_hits(e, N, n, m, f, NULL);
   if (n_frac < 0)
     error("systematic_mr: expected hits do not add up to %d", n);
 
   for (int k = 0; k < N; k++) sel[k] = 0;
   if (n_frac > 0) {
-    const int last = sys_last_active(f, N);
+    sys_point *end = (sys_point *)R_alloc(N, sizeof(sys_point));
+    sys_arcs(f, N, n_frac, end);
     GetRNGstate();
     const double u = unif_rand();
     PutRNGstate();
-    const int got = sys_walk(f, N, n_frac, last, u, sel);
+    const int got = sys_walk(f, end, N, u, sel);
     if (got != n_frac)
       error("systematic_mr walk selected %d units, expected %d", got,
             n_frac);
@@ -277,10 +279,11 @@ SEXP C_up_wr_systematic_batch(SEXP r_e, SEXP r_n, SEXP r_nrep) {
   double *f = (double *)R_alloc(N, sizeof(double));
   int *sel = (int *)R_alloc(N, sizeof(int));
 
-  const int n_frac = sys_split_hits(e, N, n, m, f);
+  const int n_frac = sys_split_hits(e, N, n, m, f, NULL);
   if (n_frac < 0)
     error("systematic_mr: expected hits do not add up to %d", n);
-  const int last = sys_last_active(f, N);
+  sys_point *end = (sys_point *)R_alloc(N > 0 ? N : 1, sizeof(sys_point));
+  if (n_frac > 0) sys_arcs(f, N, n_frac, end);
   for (int k = 0; k < N; k++) sel[k] = 0;
 
   SEXP samples = PROTECT(allocMatrix(INTSXP, n, nrep));
@@ -291,7 +294,7 @@ SEXP C_up_wr_systematic_batch(SEXP r_e, SEXP r_n, SEXP r_nrep) {
     if ((draw & 127) == 0) R_CheckUserInterrupt();
     if (n_frac > 0) {
       const double u = unif_rand();
-      const int got = sys_walk(f, N, n_frac, last, u, sel);
+      const int got = sys_walk(f, end, N, u, sel);
       if (got != n_frac) {
         PutRNGstate();
         UNPROTECT(2);
@@ -434,9 +437,7 @@ SEXP C_up_sps(SEXP pik, SEXP prn) {
     if (!has_prn)
       PutRNGstate();
 
-    /* Select the n_select smallest keys. When n_select == n_valid the
-     * partition is a no-op; the loop below reads all n_valid entries and
-     * the outer qsort(res, ...) restores ascending-index order. */
+    /* Select the n_select smallest keys; the final qsort restores unit order */
     partial_sort_paired(keys, orig, n_valid, n_select);
 
     for (int i = 0; i < n_select; i++) {
@@ -526,9 +527,7 @@ SEXP C_up_pareto(SEXP pik, SEXP prn) {
     if (!has_prn)
       PutRNGstate();
 
-    /* Select the n_select smallest keys. When n_select == n_valid the
-     * partition is a no-op; the loop below reads all n_valid entries and
-     * the outer qsort(res, ...) restores ascending-index order. */
+    /* Select the n_select smallest keys; the final qsort restores unit order */
     partial_sort_paired(keys, orig, n_valid, n_select);
 
     for (int i = 0; i < n_select; i++) {

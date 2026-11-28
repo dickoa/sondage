@@ -148,7 +148,11 @@ test_that("method_spec returns correct metadata for EP methods", {
 })
 
 test_that("method_spec returns correct metadata for balanced methods", {
-  spec <- method_spec("cube")
+  # "cube" names a method of balanced_wor() and of balanced_wr(), so the
+  # dispatcher is needed, as for "srs" and "systematic"
+  expect_error(method_spec("cube"),
+               '"balanced_wor" or "balanced_wr"', fixed = TRUE)
+  spec <- method_spec("cube", dispatcher = "balanced_wor")
   expect_equal(spec$dispatcher, "balanced_wor")
   expect_equal(spec$type, "balanced")
   expect_true(spec$fixed_size)
@@ -210,8 +214,9 @@ test_that("method_spec distinguishes systematic variants", {
 
   expect_equal(equal$type, "wor")
   expect_equal(unequal$type, "wor")
-  expect_equal(equal$variance_family, "srs")
-  expect_equal(unequal$variance_family, "pps_brewer")
+  # Both are systematic designs, with exact joints that can be zero
+  expect_equal(equal$variance_family, "systematic")
+  expect_equal(unequal$variance_family, "systematic")
 })
 
 test_that("method_spec returns correct metadata for registered methods", {
@@ -219,7 +224,7 @@ test_that("method_spec returns correct metadata for registered methods", {
   register_method(
     "test_ms",
     "wor",
-    sample_fn = identity,
+    sample_fn = function(x, ...) x,
     fixed_size = FALSE,
     supports_prn = TRUE
   )
@@ -240,7 +245,7 @@ test_that("method_spec returns correct metadata for registered methods", {
 
 test_that("method_spec picks up registered WR methods", {
   on.exit(unregister_method("test_wr"), add = TRUE)
-  register_method("test_wr", "wr", sample_fn = identity)
+  register_method("test_wr", "wr", sample_fn = function(x, ...) x)
 
   spec <- method_spec("test_wr")
   expect_equal(spec$dispatcher, "unequal_prob_wr")
@@ -256,6 +261,8 @@ test_that("dispatchers reject unknown methods", {
 })
 
 test_that("joint_inclusion_prob errors for unknown WOR method", {
+  # A design whose method is neither built in nor registered names no
+  # method at all, so it gets the unknown-method class, not no_joint
   fake <- structure(
     list(
       sample = 1L,
@@ -269,11 +276,13 @@ test_that("joint_inclusion_prob errors for unknown WOR method", {
   )
   expect_error(
     joint_inclusion_prob(fake),
-    "^joint_inclusion_prob not implemented for method 'fake'$"
+    "^method 'fake' of this design is neither built in nor registered",
+    class = "sondage_error_unknown_method"
   )
   expect_error(
     joint_inclusion_prob(fake, sampled_only = TRUE),
-    "^joint_inclusion_prob not implemented for method 'fake'$"
+    "^method 'fake' of this design is neither built in nor registered",
+    class = "sondage_error_unknown_method"
   )
 })
 
@@ -292,11 +301,13 @@ test_that("joint_expected_hits errors for unknown WR method", {
   )
   expect_error(
     joint_expected_hits(fake),
-    "^joint_expected_hits not implemented for method 'fake'$"
+    "^method 'fake' of this design is neither built in nor registered",
+    class = "sondage_error_unknown_method"
   )
   expect_error(
     joint_expected_hits(fake, sampled_only = TRUE),
-    "^joint_expected_hits not implemented for method 'fake'$"
+    "^method 'fake' of this design is neither built in nor registered",
+    class = "sondage_error_unknown_method"
   )
 })
 
@@ -309,39 +320,10 @@ test_that(".get_builtin_spec resolves balanced context", {
   expect_null(sondage:::.get_builtin_spec("srs", "balanced"))
 })
 
-# variance_family in the spec tables
-test_that("built-in spec tables declare correct variance families", {
-  # Fixed-size unequal-probability WOR: Brewer treatment
-  for (m in c("cps", "sampford", "brewer", "systematic", "sps", "pareto")) {
-    expect_identical(
-      .get_builtin_spec(m, "wor")$variance_family,
-      "pps_brewer",
-      info = m
-    )
-  }
-  # Random-size with independent selections: Poisson treatment
-  expect_identical(.get_builtin_spec("poisson", "wor")$variance_family, "poisson")
-  expect_identical(
-    .get_builtin_spec("bernoulli", "ep_wor")$variance_family,
-    "poisson"
-  )
-  # Equal-probability fixed-size WOR: SRS treatment
-  expect_identical(.get_builtin_spec("srs", "ep_wor")$variance_family, "srs")
-  expect_identical(
-    .get_builtin_spec("systematic", "ep_wor")$variance_family,
-    "srs"
-  )
-  # With-replacement / PMR: Hansen-Hurwitz treatment
-  expect_identical(.get_builtin_spec("chromy", "wr")$variance_family, "wr")
-  expect_identical(.get_builtin_spec("multinomial", "wr")$variance_family, "wr")
-  expect_identical(.get_builtin_spec("srs", "ep_wr")$variance_family, "wr")
-  # Balanced: Brewer treatment
-  expect_identical(
-    .get_builtin_spec("cube", "balanced")$variance_family,
-    "pps_brewer"
-  )
-})
+## Variance declarations
 
+# Every built-in's three declarations are pinned as one table in
+# test-variance-declaration.R. This test checks the values are known ones.
 test_that("all built-in variance families are in the allowed set", {
   all_specs <- c(
     sondage:::.wor_specs,
@@ -350,29 +332,21 @@ test_that("all built-in variance families are in the allowed set", {
     sondage:::.ep_wr_specs,
     sondage:::.balanced_specs
   )
-  for (m in names(all_specs)) {
+  # By position, since "srs" and "systematic" appear twice
+  for (i in seq_along(all_specs)) {
+    m <- names(all_specs)[[i]]
     expect_true(
-      all_specs[[m]]$variance_family %in% sondage:::.variance_families,
+      all_specs[[i]]$variance_family %in% sondage:::.variance_families,
+      info = m
+    )
+    expect_true(
+      all_specs[[i]]$joint_probabilities %in% sondage:::.joint_probabilities,
+      info = m
+    )
+    expect_true(
+      all_specs[[i]]$joint_zeros %in% sondage:::.joint_zeros,
       info = m
     )
   }
 })
 
-test_that("method_spec reports variance_family for built-ins", {
-  expect_identical(method_spec("brewer")$variance_family, "pps_brewer")
-  expect_identical(method_spec("poisson")$variance_family, "poisson")
-  expect_identical(method_spec("bernoulli")$variance_family, "poisson")
-  expect_identical(method_spec("chromy")$variance_family, "wr")
-  expect_identical(method_spec("multinomial")$variance_family, "wr")
-  expect_identical(method_spec("cube")$variance_family, "pps_brewer")
-  expect_identical(
-    method_spec("systematic", "equal_prob_wor")$variance_family,
-    "srs"
-  )
-  expect_identical(
-    method_spec("systematic", "unequal_prob_wor")$variance_family,
-    "pps_brewer"
-  )
-  expect_identical(method_spec("srs", "equal_prob_wor")$variance_family, "srs")
-  expect_identical(method_spec("srs", "equal_prob_wr")$variance_family, "wr")
-})

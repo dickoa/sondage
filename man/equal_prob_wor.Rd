@@ -16,7 +16,7 @@ equal_prob_wor(
 \arguments{
 \item{N}{Population size (positive integer).}
 
-\item{n}{Sample size. For \code{"srs"} and \code{"systematic"}, a non-negative
+\item{n}{Sample size. For \code{"srs"} and \code{"systematic"}, a positive
 integer not exceeding \code{N} (exact realized size). For \code{"bernoulli"},
 a non-negative number (not required to be an integer) interpreted
 as the expected sample size, and \code{p = n / N} is used as the

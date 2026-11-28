@@ -3,7 +3,7 @@
 #' Draws a sample with equal inclusion probabilities, without replacement.
 #'
 #' @param N Population size (positive integer).
-#' @param n Sample size. For `"srs"` and `"systematic"`, a non-negative
+#' @param n Sample size. For `"srs"` and `"systematic"`, a positive
 #'   integer not exceeding `N` (exact realized size). For `"bernoulli"`,
 #'   a non-negative number (not required to be an integer) interpreted
 #'   as the expected sample size, and `p = n / N` is used as the
@@ -71,6 +71,9 @@ equal_prob_wor <- function(
     supports_prn = .method_supports_prn(method, "ep_wor"),
     supported = "bernoulli"
   )
+  if (...length()) {
+    .check_dots(...length(), ...names())
+  }
 
   if (nrep == 1L) {
     switch(
@@ -90,7 +93,7 @@ equal_prob_wor <- function(
 #' Draws a simple random sample with replacement.
 #'
 #' @param N Population size (positive integer).
-#' @param n Sample size (non-negative integer).
+#' @param n Sample size (positive integer).
 #' @param method The sampling method. Currently only `"srs"`.
 #' @param nrep Number of replicate samples (default 1).
 #' @param prn Optional vector of permanent random numbers for sample
@@ -102,7 +105,7 @@ equal_prob_wor <- function(
 #' @return An object of class `c("equal_prob", "wr", "sondage_sample")`.
 #'   When `nrep = 1`, `$sample` is an integer vector and `$hits` is an
 #'   integer vector. When `nrep > 1`, `$sample` is a matrix (n x nrep)
-#'   and `$hits` is a matrix (N x nrep).
+#'   and `$hits` is a matrix (N x nrep). See [sondage_sample].
 #'
 #' @seealso [equal_prob_wor()] for without-replacement designs,
 #'   [unequal_prob_wr()] for unequal probability designs.
@@ -117,6 +120,9 @@ equal_prob_wor <- function(
 equal_prob_wr <- function(N, n, method = "srs", nrep = 1L, prn = NULL, ...) {
   method <- .match_choice(method, "srs", "method")
   nrep <- .check_nrep_prn(nrep, prn, method, supports_prn = FALSE)
+  if (...length()) {
+    .check_dots(...length(), ...names())
+  }
 
   if (nrep == 1L) {
     .srs_wr_sample(N, n, ...)
@@ -159,7 +165,7 @@ equal_prob_wr <- function(N, n, method = "srs", nrep = 1L, prn = NULL, ...) {
 
 #' @noRd
 .bernoulli_sample <- function(N, n, prn = NULL) {
-  N <- .check_ep_args(N, n, replace = FALSE)
+  N <- .check_ep_args(N, n, replace = FALSE, fixed = FALSE)
 
   p <- n / N
   if (is.null(prn)) {
@@ -225,17 +231,25 @@ equal_prob_wr <- function(N, n, method = "srs", nrep = 1L, prn = NULL, ...) {
 }
 
 #' @noRd
-.check_ep_args <- function(N, n, replace = FALSE) {
+.check_ep_args <- function(N, n, replace = FALSE, fixed = TRUE) {
   N <- .check_number(N, "N", integer = TRUE)
   if (N < 1L) {
-    stop("'N' must be a positive integer", call. = FALSE)
+    .abort("'N' must be a positive integer", call. = FALSE)
   }
   n <- .check_number(n, "n")
   if (n < 0) {
-    stop("'n' must be non-negative", call. = FALSE)
+    .abort("'n' must be non-negative", call. = FALSE)
+  }
+  # A fixed size is tested as the whole number the draw uses
+  if (fixed) {
+    n <- .check_number(n, "n", integer = TRUE)
+  }
+  if (fixed && n == 0) {
+    .abort("n = 0; need at least n = 1 for fixed-size sampling",
+           call. = FALSE)
   }
   if (!replace && n > N) {
-    stop(
+    .abort(
       "'n' cannot exceed 'N' when sampling without replacement",
       call. = FALSE
     )
@@ -247,8 +261,8 @@ equal_prob_wr <- function(N, n, method = "srs", nrep = 1L, prn = NULL, ...) {
 .batch_ep_wor <- function(N, n, method, nrep) {
   # prn is rejected upstream in equal_prob_wor when nrep > 1; no prn
   # forwarding here.
-  N_int <- .check_ep_args(N, n, replace = FALSE)
   fixed_size <- .method_is_fixed_size(method, "ep_wor")
+  N_int <- .check_ep_args(N, n, replace = FALSE, fixed = fixed_size)
 
   if (!fixed_size) {
     p <- n / N_int

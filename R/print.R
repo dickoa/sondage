@@ -44,17 +44,18 @@ NULL
 
 #' @noRd
 .print_design <- function(x, label) {
+  n <- .format_size(x$n)
   if (!x$fixed_size && !is.list(x$sample)) {
     size <- sprintf(
-      "expected n=%g, realized n=%d, N=%d",
-      x$n,
+      "expected n=%s, realized n=%d, N=%d",
+      n,
       length(x$sample),
       x$N
     )
   } else if (!x$fixed_size) {
-    size <- sprintf("expected n=%g, N=%d", x$n, x$N)
+    size <- sprintf("expected n=%s, N=%d", n, x$N)
   } else {
-    size <- sprintf("n=%g, N=%d", x$n, x$N)
+    size <- sprintf("n=%s, N=%d", n, x$N)
   }
 
   cat(sprintf("%s [%s] (%s): ", label, x$method, size))
@@ -66,7 +67,7 @@ NULL
 #' @export
 print.unequal_prob <- function(x, ...) {
   label <- if (inherits(x, "balanced")) {
-    "Balanced WOR"
+    if (inherits(x, "wr")) "Balanced WR" else "Balanced WOR"
   } else if (inherits(x, "wr")) {
     "Unequal prob WR"
   } else {
@@ -80,4 +81,15 @@ print.unequal_prob <- function(x, ...) {
 print.equal_prob <- function(x, ...) {
   label <- if (inherits(x, "wr")) "Equal prob WR" else "Equal prob WOR"
   .print_design(x, label)
+}
+
+#' A sample size as printed in a design header
+#'
+#' `%g` showed n = 1234567 as 1.23457e+06. A whole size is printed in
+#' full, and an expected size to 10 significant digits, without
+#' scientific notation.
+#'
+#' @noRd
+.format_size <- function(n) {
+  format(n, digits = 10, scientific = FALSE, trim = TRUE)
 }

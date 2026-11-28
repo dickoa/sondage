@@ -305,8 +305,11 @@ test_that("expected_hits rejects Inf in x", {
   expect_error(expected_hits(c(10, Inf, 30), n = 2), "finite")
 })
 
-test_that("expected_hits rejects negative x", {
-  expect_error(expected_hits(c(10, -5, 30), n = 2), "non-negative")
+test_that("expected_hits treats negative x as zero, as inclusion_prob does", {
+  # It refused them while inclusion_prob() warned and treated them as 0
+  expect_warning(h <- expected_hits(c(10, -5, 30), n = 2), "negative",
+                 class = "sondage_warning")
+  expect_equal(h, c(0.5, 0, 1.5))
 })
 
 test_that("expected_hits errors when sum(x) is zero", {
@@ -400,3 +403,16 @@ test_that("inclusion_prob rejects NA, NaN, Inf at the R layer", {
   expect_error(inclusion_prob(c(Inf, 1, 2, 3), n = 2), "finite")
   expect_error(inclusion_prob(c(-Inf, 1, 2, 3), n = 2), "finite")
 })
+
+test_that("a sum near a whole number prints its gap", {
+  # Six significant digits printed 1.999999998 as 2, hiding the reason
+  e <- tryCatch(unequal_prob_wor(c(0.5, 0.5, 0.999999998)),
+                error = function(e) e)
+  expect_match(conditionMessage(e),
+               "sum(pik) = 1.999999998 is not close to an integer (2e-09 from 2",
+               fixed = TRUE)
+  e <- tryCatch(unequal_prob_wr(c(0.5, 0.5, 0.999999998)),
+                error = function(e) e)
+  expect_match(conditionMessage(e), "sum(hits) = 1.999999998", fixed = TRUE)
+})
+

@@ -1,13 +1,16 @@
 ## Purpose of this submission
 
-This release follows 0.9.1 on CRAN. It fixes defects present in 0.9.1, the
-most serious being wrong joint inclusion probabilities for Sampford designs
-at moderate sizes and for CPS designs with nearly equal probabilities. It
-also adds three features and speeds up several samplers. `NEWS.md` lists
-every change.
+This release follows 0.15.0 on CRAN. It fixes defects present in 0.15.0,
+the most serious being conditional Poisson designs that drew units with
+very small inclusion probabilities far more often than their targets, and
+stratified cube designs that could return a sample with the wrong stratum
+sizes under a large boundary tolerance. It also adds balanced sampling
+with replacement, a function to measure the balance of a sample, and
+exact joint quantities for Chromy's method and for Brewer's method with
+two draws. `NEWS.md` lists every change.
 
-The full test suite and a stress run of the new code paths are clean under
-gcc `-fsanitize=undefined` and `-fsanitize=address` builds of the package.
+The full test suite is clean under gcc `-fsanitize=undefined` and
+`-fsanitize=address` builds of the package.
 
 ## R CMD check results
 
@@ -36,7 +39,8 @@ compiler flags.
 `src/cube.c` is a C port of the cube method from BalancedSampling 2.0.6,
 released under GPL (>= 2). The package moved to AGPL-3 only at 2.1.1, after
 the ported version. Its author, Wilmer Prentius, is credited as ctb and cph
-in Authors@R. All other C code is original.
+in Authors@R. All other C code is original, including the with-replacement
+mode added to `src/cube.c` in this release.
 
 ## Downstream dependencies
 

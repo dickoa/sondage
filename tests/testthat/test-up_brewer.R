@@ -134,3 +134,34 @@ test_that("brewer denom clamp handles near-certainty units", {
   expect_equal(counts[1], nrep)
   expect_equal(counts[2], nrep)
 })
+
+test_that("the last draw is proportional to pik when the sum lost a unit", {
+  ## Oracle: Brewer's last step takes l with chance pik_l over the pik
+  ## left (Brewer, 1975, eq. 6), so a unit of 2^-55 is in a sample with
+  ## chance about 2^-55, and in none of 2000 samples but with chance
+  ## 6e-14. The sum 2 - 2^-39 + 2^-55 rounds to 2 - 2^-39, so after one
+  ## large unit is drawn, m - pik of the other is 0 in floating point.
+  ## The quotient pik (m - pik) / (m - pik), floored, gave that unit
+  ## weight 0, and the small unit was drawn every time.
+  frames <- list(
+    two = c(rep(1 - 2^-40, 2), 2^-55),
+    three = c(rep(1 - 2^-40, 3), 2^-55),
+    two_small = c(rep(1 - 2^-40, 3), 2^-55, 2^-56)
+  )
+  seen <- character(0)
+  for (nm in names(frames)) {
+    p <- frames[[nm]]
+    small <- which(p < 1e-10)
+    expect_gt(length(small), 0L)
+    set.seed(20)
+    s <- unequal_prob_wor(p, method = "brewer", nrep = 2000)
+    expect_false(any(s$sample %in% small), label = nm)
+    expect_true(all(colSums(s$sample <= 3L) == 3L - (nm == "two")),
+                label = nm)
+    seen <- c(seen, nm)
+  }
+  expect_setequal(seen, names(frames))
+  ## The exact joint of the two-draw frame gives the same marginal
+  J <- joint_inclusion_prob(frames$two, method = "brewer")
+  expect_lt(J[3, 3], 1e-16)
+})

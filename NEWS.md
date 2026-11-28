@@ -1,3 +1,404 @@
+# sondage 0.16.0
+
+Changes since 0.15.0, the previous CRAN release.
+
+## New features
+
+* New `balanced_wr()` draws balanced samples with replacement with the cube
+  method of Rubin and Chauvet (2026). The Hansen-Hurwitz estimates of the
+  balancing totals are reproduced up to the landing, which relaxes the
+  columns of `aux` from the last, and without `strata` the hits sum to `n`.
+  Each unit first
+  receives the whole part of its expected hits, a departure from the paper
+  that lowers the variance when the variable of interest is roughly
+  proportional to size. `strata` keeps the number of hits in each stratum
+  whose expected hits sum to a whole number, through the stratified cube
+  scheme of `balanced_wor()` run with replacement. A stratum without a
+  whole sum receives the whole number below or above it, and the total
+  then varies. The design has no joint expected hits, so
+  `joint_expected_hits()` and `sampling_cov()` stop with an error of class
+  `sondage_error_no_joint`.
+
+* New `sample_balance()` measures how well a sample is balanced. It compares
+  the design-weighted estimate of each auxiliary total with the true total,
+  and measures spatial balance by the local balance measure of Prentius and
+  Grafström (2024) or the Voronoi measure of Stevens and Olsen (2004). It
+  takes a design object, with any number of replicates, or `pik` with a
+  sample. The variables need not be those the sampler used, so designs can
+  be compared on one frame.
+
+* New `spread_neighbors()` returns the nearest sampled neighbors of each
+  sampled unit on the spreading variables, with every unit tied at the
+  `k`-th distance, for local-neighborhood variance estimators of spatially
+  balanced samples.
+
+* Cube designs, from `balanced_wor()` and `balanced_wr()`, record their
+  landing in `$balance`: the columns of `aux` that `condition_aux` kept, the
+  constraints the landing moved without enforcing, for each replicate, and
+  the number of units the landing decided. Draws are unchanged.
+
+* `joint_inclusion_prob()` and `joint_expected_hits()` accept a numeric
+  vector of inclusion probabilities or expected hits with `method`, and
+  optionally `sample`, the units whose submatrix is wanted, in the order
+  they should appear. No design object is needed.
+
+* `joint_expected_hits()` computes Chromy's joint expected hits exactly,
+  from the closed form of the randomized procedure (Chauvet, 2021), instead
+  of by Monte Carlo. `nsim` no longer affects Chromy.
+
+* `joint_inclusion_prob()` and `sampling_cov()` are exact for
+  `method = "brewer"` when two draws remain after the units with
+  `pik = 1`. The joint probabilities of Brewer's two-unit procedure have a
+  closed form and equal those of Sampford's method at `n = 2` (Brewer,
+  1975). The high-entropy approximation used before was off by up to 710%
+  on a pair of a six-unit frame. With three draws or more the method keeps
+  the approximation, and the help says that it can then be far off without
+  a warning when a `pik` is near 1.
+
+* `method_spec()` returns two new declarations. `joint_probabilities` says
+  how the joint quantities are computed (`"exact"`, `"approximate"`,
+  `"simulated"` or `"none"`), and `joint_zeros` whether a pair can have a
+  zero joint quantity beyond the zeros the sample size forces (`"none"`,
+  `"possible"` or `"unknown"`). `register_method()` takes both as
+  arguments. `variance_family` gains `"systematic"`, `"balanced"`,
+  `"spatial"` and `"pmr"`.
+
+* Every condition signaled from R inherits from `sondage_error` or
+  `sondage_warning`, and from `sondage_condition`. Fourteen carry a
+  specific class with fields, listed in `?sondage_conditions`. Messages
+  are unchanged, except where R's own error, a base function's warning or
+  a message from the compiled code reached the caller before: an unknown
+  argument to `equal_prob_wor()`, `equal_prob_wr()`, `unequal_prob_wor()`
+  or `unequal_prob_wr()`, a `method` that is not one name in the joint
+  generics, an infinite index in `sample_balance()`, a `NULL` spread in
+  `spread_neighbors()`, too few positive sizes in `inclusion_prob()`, and
+  an empty vector in `expected_hits()`, which returned `numeric(0)`.
+
+## Bug fixes
+
+* `joint_inclusion_prob()` for `method = "sampford"` keeps the digits of a
+  rare pair in a design of more than half of the units. Such a design is
+  computed on its complement, and the pair was recovered by a subtraction
+  that left an absolute error near 1e-16. With
+  `pik = c(1e-9, 0.5, 0.5, 1 - 5e-10, 1 - 5e-10)` the pair of the first two
+  units was 5.55e-17 where the design gives 1.50e-18, and at `2^-40` it was
+  exactly 0, which `sampling_cov(weighted = TRUE)` reported as `NA`. A
+  pair below 1e-3 is now a sum of positive terms. Every pair of a small
+  unit also carried a relative error of about `.Machine$double.eps / pik`,
+  1.3e-8 for a unit at 1e-8. Pairs above 1e-3 move by rounding at most.
+
+* `joint_inclusion_prob()` with `sampled_only = TRUE` or `sample`, and
+  `he_jip()` with `sample_idx`, agree with the full matrix at the pole of
+  the high-entropy coefficients. The full matrix replaced a denominator
+  within 1e-15 of 0 and the submatrix did not, so with
+  `pik = c(0.75, b, b, b)`, `b = 0.25 - 2^-54`, the pairs of the first unit
+  were 0.25 in one and 0 in the other.
+
+* `balanced_wor(method = "lpm2")` keeps its sample size at a large `eps`.
+  Each value set to 0 or 1 within `eps` moves up to `eps` of mass, and the
+  last unit was drawn on what had accumulated, so at `eps = 1e-6` and
+  N = 40,000 about 2 draws in 50 stopped with a size error. The last unit
+  now goes to the nearer of 0 and 1, as in `scps`. Seeded draws at the
+  default `eps` are unchanged. A spatial draw that still misses its size
+  stops with `sondage_error_invalid_sample` and a message that names
+  `eps`, for a single draw and for `nrep > 1`.
+
+* `sampling_cov()` for `method = "chromy"` or `"systematic_mr"` centers on
+  the expected hits the design realizes. Both draws split each expected
+  hit into a whole and a fractional part, and hits of `c(1, 1e-15)` are
+  always drawn as `c(1, 0)`. The covariance of that constant had entries
+  of 2.2e-15 and a variance of -1e-30.
+
+* `equal_prob_wor()` and `equal_prob_wr()` refuse a size that rounds to 0
+  for a fixed-size method. `n = 1e-9` is within the whole-number tolerance
+  of 0 and returned an empty sample.
+
+* Finite expected hits whose sum is not, such as `c(1e308, 1e308)`, are
+  refused with `sondage_error_invalid_hits` by `unequal_prob_wr()`,
+  `balanced_wr()` and `joint_expected_hits()`. They stopped with a base R
+  error.
+
+* `unequal_prob_wor(method = "cps")` meets inclusion probabilities near 0
+  or 1 on their own scale, to a relative error of 1e-6. A `pik` below about
+  5e-11 was drawn with probability near 5e-11, 4,854 times a target of
+  1e-14, without a warning, so its `1 / pik` weight was off by that factor.
+  An exclusion probability `1 - pik` below about 7e-11 was held there the
+  same way. Joint inclusion probabilities follow the corrected design,
+  pairs of two such units included when more than half the frame is
+  drawn, to a relative error near 1e-14 down to `pik` of 1e-100. On
+  frames with no `pik` within 1e-3 of 0 or 1, seeded samples were the same
+  as before in every case checked.
+
+* `balanced_wor()` and `balanced_wr()` refuse a boundary tolerance `eps`
+  above 1e-6, before any random number is drawn. The cube, `lpm2` and
+  `scps` set a working value within `eps` of 0 or 1 to that value, which
+  moves a unit's inclusion probability or expected hit by up to `eps`. At
+  `eps = 0.1` the first unit of a four-unit frame was off by 14 standard
+  errors in `balanced_wr()`, and by 7.6 and 23 in the cube and `lpm2` of
+  `balanced_wor()`. Draws at the default `eps` are unchanged.
+
+* `balanced_wor(method = "cube")` with `strata` no longer returns a sample
+  whose stratum takes differ from the design's. A large `eps` sets values
+  within `eps` of a whole number to that number, which moves the balancing
+  totals, and a stratum could get the wrong take with the total right. A
+  cube draw whose size or stratum takes moved is now refused with
+  `sondage_error_invalid_sample`, which names `eps`, in `balanced_wr()` as
+  well. A stratum whose sum is whole is checked even when other strata are
+  not, and a stratum whose sum is not whole must get its floor or its
+  ceiling, given in the condition's `expected` and `expected_max`. Draws at
+  the default `eps` are unchanged.
+
+* `balanced_wor(method = "cube")` keeps auxiliary totals at any scale of
+  `aux`. The flight treated a pivot below an absolute 1e-12 as zero, so a
+  column whose `aux / pik` values were near 1e-14 held its total in about
+  two thirds of draws, and `condition_aux = TRUE` lost columns near 1e-175
+  or 1e200. Columns on ordinary scales give the same draws as before.
+
+* `balanced_wor()` with `method = "lpm2"` or `"scps"` works at any scale of
+  `spread`. Squared distances overflowed for coordinates near 1e155 and
+  underflowed near 1e-170, so every unit tied. Ordinary coordinates give the
+  same draws as before. A column that is constant, at any value, changes
+  no draw. A frame in which the smallest and the largest difference between
+  two values of a column are more than about 2^1000 apart is refused, since
+  their squares fit no single scale.
+
+* The cube flight of `balanced_wor()` no longer stalls on balancing columns
+  constant in `aux / pik` within groups, such as `pik * (strata == h)` or a
+  0/1 dummy with equal `pik`. About 1% of draws at `N = 2000` failed with
+  "did not converge after 4000000 iterations". Draws that completed before
+  are unchanged.
+
+* `joint_inclusion_prob()` and `sampling_cov()` refuse a cube design of
+  random size, drawn with strata whose `pik` do not sum to whole numbers,
+  with `sondage_error_no_joint`. They returned the high-entropy matrix of a
+  fixed-size design, whose covariance summed to 0 while the size varied.
+
+* `unequal_prob_wor(method = "brewer")` takes its last draw in proportion
+  to the `pik` left, the step its exact joints with two draws assume. It
+  evaluated `pik * (m - pik) / (m - pik)`, and when the sum had rounded
+  away a unit smaller than its last bit, `m - pik` was 0 for a large unit,
+  which then had weight 0. `c(rep(1 - 2^-40, 2), 2^-55)` drew unit 3, of
+  probability 2.8e-17, in every one of 20,000 samples. Seeded draws on
+  ordinary frames are unchanged.
+
+* `joint_inclusion_prob()` for `method = "cps"` keeps the digits of a pair
+  of two units with small `pik` in a design of at most half of the units.
+  Aires' identity cancels there by the absolute gap of the odds, so such a
+  pair lost about `.Machine$double.eps / pik` of its value: 2.6e-4 for
+  units near 1e-8 of a skewed frame of 5,000 units, all digits at 1e-14,
+  and 0 for units 1 and 2 of `c(1e-20, 2e-20, 0.5, 0.6, 0.9)`. Pairs of
+  two units below 1e-3 are now computed from positive terms, as they were
+  in a design of more than half of the units, and agree with an
+  enumeration of the law to 1e-13. Units with odds below 1.4e-14 were
+  also taken as tied and shared the value of their smallest pair.
+
+* `joint_inclusion_prob()` for `method = "systematic"` builds the arcs as
+  the draw does, with `pik` scaled to sum to the whole number of draws.
+  Pairs the draw never selects together got a positive joint probability
+  of the size of the rounding of `sum(pik)`, 5e-11 for units 1 and 3 of
+  `c(0.2, 0.3, 0.5 + 5e-11)` and about 1e-15 for the first and last units of
+  ordinary frames, so `sampling_cov(weighted = TRUE)` missed those
+  structural zeros.
+
+* Systematic joints, of `method = "systematic"` (equal and unequal
+  probability) and of `systematic_mr`, are exactly 0 for every pair the
+  design never selects together. Pairs whose arcs abut in the intended
+  design got a few 1e-16 on frames such as `c(0.2, 0.4, 0.6, 0.8)` or
+  `rep(1/3, 6)`, so `sampling_cov(weighted = TRUE)` returned about -1e15
+  where it documents `NA`. An overlap of two arcs is now returned as 0
+  when it is within the rounding of the probabilities stored between the
+  two units, half an ulp of their sum when `sum(pik)` is exactly whole. A
+  true overlap within that bound is returned as 0 too, since the stored
+  values cannot tell it from an intended zero: `2^-53` between units 1 and
+  4 of `c(0.375, 0.625 - 2^-53, 0.375, 0.375, 0.25 + 2^-53)`. A larger
+  overlap is kept whatever the length of the frame. The draw and
+  the joints share arcs built with compensated sums. A plain running sum let
+  the last arc drift from its expected length by 3e-10 at N = 10,000 and
+  2.3e-7 at N = 100,000, in the draw and in the joints. Seeded draws are
+  unchanged except where the start falls within that drift.
+
+* `joint_inclusion_prob()` for `method = "sampford"` stays within
+  `max(0, pik_i + pik_j - 1)` and `min(pik_i, pik_j)` when `sum(pik)` misses
+  a whole number by less than the tolerance. The closed forms for equal
+  `pik` and for designs that leave one unit out went outside by the size of
+  the residue, -8e-12 for units 2 and 3 of `c(1 - 1e-12, 1 - 1e-11, 2e-12)`
+  and one or two ulps on ordinary frames.
+
+* The high-entropy joint approximation (`brewer` with three draws or more,
+  `sps`, `pareto`, `cube` and `he_jip()`) no longer returns a joint
+  probability below `pik_i + pik_j - 1`, which no design can have. It gave
+  0.488 for units 1 and 4 of `c(0.9, 0.8, 0.7, 0.6)`, below 0.5. Such pairs
+  appear at high sampling fractions, up to 4.5% of pairs at `n / N` from 0.7
+  to 0.85 in a sweep of random frames, and are raised to the bound. On those
+  frames approximate variances change by up to 9%. Each raised entry is
+  closer to the joint probability of any design with these `pik`. The
+  marginal defect warning reads the approximation before this step, on
+  both routes.
+
+* `hajek_jip()` no longer returns a joint probability below
+  `pik_i + pik_j - 1`. Its formula falls below that bound when
+  `sum(pik * (1 - pik)) < pik_i * pik_j`, as on skewed frames with a small
+  `n`: 0.7875 for units 1 and 2 of `c(0.9, 0.9, 0.1, 0.1)`, below 0.8, and
+  gaps up to 0.014 on 0.3% to 1% of lognormal frames with `n` from 2 to 5.
+  Such pairs are raised to the bound.
+
+* The CPS calibration warning reports how far the realized first-order
+  inclusion probabilities are from `pik`. It gave the error of the unit
+  furthest from its own tolerance as that bound, 7.48e-17 on a frame whose
+  largest error is 5.16e-8 on another unit. Both units are now given. The
+  warning is raised from R with class `sondage_warning_cps_calibration`
+  and fields, and a design with one draw (or one unit left out) is
+  checked too, where a target such as 5e-17 next to units at
+  `1 - 2^-53` is out of reach. Draws and joint probabilities are
+  unchanged: the odds the calibration returns are now checked against
+  the tolerance before they are used.
+
+* `unequal_prob_wor(method = "cps")` and `joint_inclusion_prob()` refuse a
+  `pik` below about 5e-309 in a design that selects more than half of the
+  units, with class `sondage_error_invalid_pik`. Such a design is drawn
+  through its complement, where the unit has odds of about `1 / pik`, and
+  odds beyond the largest double put the unit in every sample:
+  `c(1e-310, 1e-310, rep(5/6, 6))` returned units 1 and 2 in each draw,
+  with a calibration warning, and a joint probability of 0.357 for the
+  pair. The refusal comes before any random number is drawn.
+
+* `joint_inclusion_prob()`, `joint_expected_hits()` and `sampling_cov()`
+  refuse a `pik =` or `hits =` in `...` for a registered method, as they do
+  for the built-in ones. The argument replaced the design's marginals in
+  the method's `joint_fn`, and `sampling_cov()` then mixed the two vectors.
+
+* `joint_inclusion_prob()` refuses a design of a registered balanced
+  method whose strata, with sums that are not whole, made its size random,
+  with `sondage_error_no_joint`, as for the built-in cube. It returned the
+  joint matrix of the fixed-size design. A method registered with
+  `fixed_size = FALSE` keeps its `joint_fn`. Such a design records
+  `sum(pik)` in `$n`, as the cube does, not the rounded size.
+
+* Three array indexes in the compiled code are formed in 64-bit
+  arithmetic: the first entry of the CPS table, the balancing matrices of
+  the cube, and the spread of `scps`. Their `int` products overflow once a
+  table holds more than 2^31 entries, as a CPS design with `N = 65602` and
+  `n = 32801` does, which is undefined behavior.
+
+* `register_method()` checks that `sample_fn` and `joint_fn` accept the
+  arguments the dispatchers pass by name, or `...`, and that they have an
+  argument for the marginals, which are passed first and without a name.
+  A wrong signature failed at draw time with R's "unused argument". The joint generics
+  refuse a `joint_fn` result whose diagonal is not `pik` (without
+  replacement) or falls below the expected hits (with replacement).
+
+* A design whose method was unregistered, or registered again under
+  another type, gets `sondage_error_unknown_method` from the joint
+  generics, with a message that says so. It got "not implemented" with
+  `sondage_error_no_joint`, and a method registered again as WR received
+  the old WOR design.
+
+* The print header shows a sample size in full: `n=1234567`, not
+  `n=1.23457e+06`.
+
+* `joint_inclusion_prob()` for `method = "sampford"` no longer stops on
+  large designs with "Sampford joint probabilities exceed the
+  floating-point range of this platform". The coefficients of its
+  polynomials grow like `2^(N / 2)` for a balanced design, and left the
+  range near `N = 34000` with `n = 17000`, and near `N = 2000` with
+  `n = 1000` where `long double` is a 64-bit double, as on arm64 macOS.
+  They are now kept with a power-of-2 exponent per degree. Designs that
+  worked give the same values, bit for bit.
+
+* `unequal_prob_wr(method = "chromy")` no longer drops a fractional part of
+  expected hits at or below 1e-9. A unit with expected hits of 5e-10 was
+  never selected, and one with 2 + 5e-10 always received 2 hits.
+
+## Other changes
+
+* `joint_inclusion_prob()` returns, for the exact joints of `cps`,
+  `sampford`, `systematic` and `brewer` with two draws, the first-order
+  inclusion probabilities the design realizes on the diagonal, where it
+  returned `pik`. `sampling_cov()` centers on that diagonal. A draw meets
+  `pik` to the calibration tolerance of 1e-9 for `cps`, and to about the
+  residue of `sum(pik)` for the three others, so the two differ by that
+  much: 5e-10 on `c(0.2, 0.4, 0.6, 0.8)` with `cps`, nothing beyond
+  rounding with the others when the sum is exactly whole. The pairs were
+  already those of the drawn design, so the matrix mixed two designs. The
+  pairs of each row now sum to `(n - 1)` times its diagonal, the row to `n`
+  times it, and the covariance rows to zero, where they missed by 5.16e-8 on a frame whose calibration warns,
+  and `rep(1 - 2e-12, 2)`, which always draws both units, has a covariance
+  of exactly 0 where it had 2e-12. The stored `pik` and `inclusion_prob()`
+  are unchanged, and so are the approximate joints, which keep `pik` on
+  the diagonal. In a design of more than half of the units, the `cps` and
+  `sampford` pairs are mapped back from the complement with the realized
+  probabilities too, and move by up to the same tolerance.
+
+* A whole-number argument (`N`, `n`, `nrep`, `k`, `nsim`) must be within
+  `sqrt(.Machine$double.eps)` of a whole number, relative to its size. An
+  absolute 1e-4 let `equal_prob_wor(10, 2.00005)` draw 2 units and
+  `nrep = 2.00009` give 2 replicates, while `sum(pik)` is refused about
+  1e-10 from a whole number. The tolerance never exceeds 1e-5, so
+  `expected_hits(1, 100000000.5)` is refused, where 0.15.0 took it as 1e8.
+
+* An abbreviated `method`, `type` or `probabilities`, such as
+  `method = "sys"`, still selects its choice but warns with class
+  `sondage_warning_partial_match`. Abbreviations are deprecated and will be
+  refused in a future version. `register_method()` refuses a name that is
+  the start of a built-in name, since registered names are looked up first
+  and such a name took over the calls that abbreviated the built-in one.
+
+* `joint_inclusion_prob()`, and `sampling_cov()` through it, refuse an
+  `eps` that the method does not use. Only the high-entropy methods
+  (`brewer`, `sps`, `pareto`, `cube`) and registered methods whose
+  `joint_fn` takes `eps` read it. `sampling_cov(cps_design, eps = 0.2)` was
+  accepted and did nothing, while the with-replacement route refused it.
+
+* `expected_hits()` refuses a fractional `n`. Every with-replacement
+  sampler requires expected hits whose sum is whole, so a fractional `n`
+  gave hits that none of them could draw from. (The realized size of a
+  stratified `balanced_wr()` design can still vary around that sum, when
+  the strata are not whole.) It treats a negative size as zero with a warning, as
+  `inclusion_prob()` does, where it refused it.
+
+* `equal_prob_wor()` with `"srs"` or `"systematic"`, and `equal_prob_wr()`,
+  refuse `n = 0`, as the other dispatchers do for a fixed-size design.
+  `"bernoulli"` keeps an expected size of 0, as `"poisson"` does.
+
+* `he_jip()` and `hajek_jip()` take the units as `sample`, the name the
+  numeric route of the joint generics, `sample_balance()` and
+  `spread_neighbors()` use. `sample_idx` keeps working, since the
+  dispatchers pass it to a `joint_fn`.
+
+* `method_spec("cube")` now needs `dispatcher = "balanced_wor"` or
+  `"balanced_wr"`, as `"srs"` and `"systematic"` do.
+
+* Seven built-in `variance_family` labels change. Both systematic designs
+  become `"systematic"`, `chromy` and `systematic_mr` become `"pmr"`, the
+  cube `"balanced"`, and `lpm2` and `scps` `"spatial"`.
+
+* `balanced_wor()` checks that a fixed-size registered method given
+  `strata` selects `round(sum(pik))` units in each stratum, not only the
+  right total. Every invalid sample returned by a registered method
+  signals `sondage_error_invalid_sample`.
+
+* Registered methods: a sample containing a unit whose `pik` or `hits` is
+  exactly 0 is refused. A WOR or balanced sample that leaves out a unit
+  whose `pik` is exactly 1 is refused for a method declared
+  `probabilities = "exact"`, and signals `sondage_warning_certainty_missed`
+  for one declared `"approximate"`.
+
+* `joint_inclusion_prob(sampled_only = TRUE)` gives the high-entropy
+  marginal defect warning on the same designs as the full matrix. The row
+  sums are computed in O(N log N) time without forming the N x N matrix.
+
+* Designs without joint quantities (`balanced_wr()`, `lpm2`, `scps`, and
+  registered methods without `joint_fn`) get `sondage_error_no_joint` on
+  frames above 10,000 units too, not the dense-size error, which suggested
+  a smaller query.
+
+## Speed
+
+* `balanced_wor(method = "scps")` finds its distance cutoff through a k-d
+  tree. One draw on a 2-D continuous spread at `N = 50000` takes 0.12 s
+  instead of 9.6 s. Samples drawn with `prn` are unchanged. Seeded draws
+  without `prn` differ from earlier versions, from the same design.
+
 # sondage 0.15.0
 
 Changes since 0.9.1, the previous CRAN release.

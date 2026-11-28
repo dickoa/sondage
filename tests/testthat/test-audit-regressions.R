@@ -22,8 +22,9 @@ test_that("eps is rejected by fixed-size unequal probability methods", {
 })
 
 test_that("balanced_wor rejects pik that eps would reclassify", {
+  # Within eps = 1e-6, the largest allowed, of 0 and of 1
   expect_error(
-    balanced_wor(rep(0.1, 10), eps = 0.2),
+    balanced_wor(c(rep(0.5, 4), 5e-7, 1 - 5e-7), eps = 1e-6),
     "exactly 0 or exactly 1"
   )
   # default eps = 1e-10 does not reclassify ordinary pik
@@ -91,15 +92,22 @@ test_that("systematic PPS batch never writes out of bounds (audit crash)", {
 })
 
 test_that("balanced batch size mismatches fail before writing past a column", {
+  # The dispatchers refuse eps above 1e-6; the bound is lifted here to
+  # reach the guards of the batch kernels with a deliberately extreme eps
+  local_mocked_bindings(.walk_eps_max = 0.49, .package = "sondage")
   pik <- rep(5 / 11, 11)
   spread <- matrix(as.double(seq_along(pik)), ncol = 1L)
   aux <- spread
 
+  # This frame pairs into five values of 10 / 11, each set to 1, and one
+  # unit left at 5 / 11. That unit was drawn as a Bernoulli and gave a
+  # sixth unit in the second replicate; it now goes to the nearer
+  # boundary, 0, and every replicate has its five units. A frame that
+  # still misses its size is in test-lpm2.R.
   set.seed(1)
-  expect_error(
-    balanced_wor(pik, spread = spread, method = "lpm2", nrep = 3, eps = 0.45),
-    "lpm2 batch draw 2 produced size 6, expected 5"
-  )
+  s <- balanced_wor(pik, spread = spread, method = "lpm2", nrep = 3,
+                    eps = 0.45)
+  expect_identical(dim(s$sample), c(5L, 3L))
 
   # With this deliberately extreme eps, Windows can hit SCPS's defensive
   # feasibility check before extraction; other platforms reach the bounded
@@ -107,30 +115,32 @@ test_that("balanced batch size mismatches fail before writing past a column", {
   set.seed(1)
   expect_error(
     balanced_wor(pik, spread = spread, method = "scps", nrep = 3, eps = 0.45),
+    # The size mismatch is raised in R with its class since the batch
+    # reports the first replicate of the wrong size instead of stopping
     paste0(
-      "SCPS (batch draw 1 produced size 4, expected 5|",
-      "maximal weights are numerically infeasible in draw 1)"
+      "(the scps draw of replicate 1 gave 4 units, expected 5|",
+      "SCPS maximal weights are numerically infeasible in draw 1)"
     )
   )
 
-  set.seed(1)
-  expect_error(
-    balanced_wor(pik, aux = aux, method = "cube", nrep = 3, eps = 0.45),
-    "cube batch draw 1 produced size 7, expected 5"
-  )
-
-  set.seed(1)
-  expect_error(
-    balanced_wor(
-      pik,
-      aux = aux,
-      strata = rep(1L, length(pik)),
-      method = "cube",
-      nrep = 3,
-      eps = 0.45
-    ),
-    "stratified cube batch draw 1 produced size 7, expected 5"
-  )
+  # The cube batches record the first replicate of the wrong size instead
+  # of stopping in C, and the R check of the takes refuses it with a
+  # classed error. The extractor still stops at the column's capacity, and
+  # the replicate and size are those of the earlier C message ("cube batch
+  # draw 1 produced size 7, expected 5").
+  for (strata in list(NULL, rep(1L, length(pik)))) {
+    set.seed(1)
+    e <- tryCatch(
+      balanced_wor(pik, aux = aux, strata = strata, method = "cube",
+                   nrep = 3, eps = 0.45),
+      error = function(e) e
+    )
+    expect_s3_class(e, "sondage_error_invalid_sample")
+    expect_identical(e$replicate, 1L)
+    expect_identical(e$realized, 7L)
+    expect_identical(e$expected, 5L)
+    expect_match(conditionMessage(e), "replicate 1 gave 7 units, expected 5")
+  }
 })
 
 test_that("CPS zero-work design initializes its weight buffer", {
@@ -210,8 +220,13 @@ test_that("CPS joint probabilities are stable for repeated groups (N = 200)", {
 
   expect_true(all(is.finite(J)))
   expect_identical(J, t(J))
-  expect_equal(diag(J), p, tolerance = 1e-12)
-  # fixed-size row identity: sum_j pi_ij = n * pi_i
+  # The diagonal holds the marginals the calibrated design realizes,
+  # which meet pik to the calibration tolerance of 1e-9 (it held pik
+  # itself before, and this line asked for 1e-12)
+  expect_lt(max(abs(diag(J) - p)), 1e-9)
+  # fixed-size row identity: sum_j pi_ij = n * pi_i, with the realized
+  # marginals to rounding and with the targets to the tolerance
+  expect_lt(max(abs(rowSums(J) - n * diag(J))), 1e-11)
   expect_lt(max(abs(rowSums(J) - n * p)), 1e-6)
   # off-diagonal joint < both marginals (strict for non-degenerate design)
   offdiag <- J[upper.tri(J)]
@@ -387,7 +402,9 @@ test_that("systematic JIP preserves exact structural zeros", {
 })
 
 test_that("equal-probability batch draws normalize near-integer n", {
-  near_three <- 3 + 5e-5
+  # A rounding-level residue; the whole-number tolerance is now relative
+  # sqrt(.Machine$double.eps), so 3 + 5e-5, used here before, is refused
+  near_three <- 3 + 1e-12
 
   for (method in c("srs", "systematic")) {
     one <- equal_prob_wor(10, near_three, method = method)
@@ -396,6 +413,10 @@ test_that("equal-probability batch draws normalize near-integer n", {
     expect_identical(one$n, 3L, info = method)
     expect_identical(many$n, 3L, info = method)
     expect_identical(dim(many$sample), c(3L, 2L), info = method)
+    expect_error(equal_prob_wor(10, 3 + 5e-5, method = method),
+                 "not close to an integer", info = method)
+    expect_error(equal_prob_wor(10, 3 + 5e-5, method = method, nrep = 2),
+                 "not close to an integer", info = method)
   }
 })
 

@@ -1,3 +1,48 @@
+## Conditions
+
+#' The specific error class of an input validated by name, or none.
+#' @noRd
+.input_class <- function(name) {
+  switch(
+    name,
+    pik = "sondage_error_invalid_pik",
+    hits = "sondage_error_invalid_hits",
+    character()
+  )
+}
+
+#' Signal a classed error or warning.
+#'
+#' Every condition sondage signals from R goes through these two helpers.
+#' The message is built by `.makeMessage()`, as `stop()` and `warning()`
+#' build it, so the text is the same as before the classes existed. Each
+#' condition inherits from `sondage_error` or `sondage_warning`, and from
+#' `sondage_condition`, after any specific `class`. `data` holds fields
+#' stored in the condition object. `call.` is accepted and ignored: no
+#' sondage condition reports its call.
+#'
+#' @noRd
+.abort <- function(..., class = character(), data = list(), call. = FALSE) {
+  cnd <- errorCondition(
+    .makeMessage(...),
+    class = c(class, "sondage_error", "sondage_condition"),
+    call = NULL
+  )
+  for (nm in names(data)) cnd[[nm]] <- data[[nm]]
+  base::stop(cnd)
+}
+
+#' @noRd
+.warn <- function(..., class = character(), data = list(), call. = FALSE) {
+  cnd <- warningCondition(
+    .makeMessage(...),
+    class = c(class, "sondage_warning", "sondage_condition"),
+    call = NULL
+  )
+  for (nm in names(data)) cnd[[nm]] <- data[[nm]]
+  base::warning(cnd)
+}
+
 #' Validate a non-empty numeric vector
 #'
 #' Performs the shape and missing-value checks shared by the package's
@@ -12,13 +57,16 @@
 #' @noRd
 .check_numeric_vector <- function(x, name) {
   if (!is.numeric(x) || !is.null(dim(x))) {
-    stop(sprintf("'%s' must be a numeric vector", name), call. = FALSE)
+    .abort(sprintf("'%s' must be a numeric vector", name), class = .input_class(name),
+      call. = FALSE)
   }
   if (length(x) == 0L) {
-    stop(sprintf("'%s' vector is empty", name), call. = FALSE)
+    .abort(sprintf("'%s' vector is empty", name), class = .input_class(name),
+      call. = FALSE)
   }
   if (anyNA(x)) {
-    stop(sprintf("there are missing values in '%s'", name), call. = FALSE)
+    .abort(sprintf("there are missing values in '%s'", name), class = .input_class(name),
+      call. = FALSE)
   }
   invisible(TRUE)
 }
@@ -36,7 +84,7 @@
 #' @noRd
 .stop_if_n_arg <- function(call, fn, total) {
   if ("n" %in% names(call)) {
-    stop(
+    .abort(
       sprintf(
         paste0(
           "%s() has no 'n' argument. The sample size is %s, ",
@@ -80,13 +128,16 @@
 ) {
   .check_numeric_vector(pik, "pik")
   if (any(pik < 0 | pik > 1)) {
-    stop("inclusion probabilities must be between 0 and 1", call. = FALSE)
+    .abort("inclusion probabilities must be between 0 and 1", class = "sondage_error_invalid_pik",
+      call. = FALSE)
   }
   if (!allow_zero && any(pik == 0)) {
-    stop("'pik' values of exactly 0 are not allowed", call. = FALSE)
+    .abort("'pik' values of exactly 0 are not allowed", class = "sondage_error_invalid_pik",
+      call. = FALSE)
   }
   if (!allow_one && any(pik == 1)) {
-    stop("'pik' values of exactly 1 are not allowed", call. = FALSE)
+    .abort("'pik' values of exactly 1 are not allowed", class = "sondage_error_invalid_pik",
+      call. = FALSE)
   }
   if (fixed_size) {
     .check_whole_sum(pik, "pik", tol = tol)
@@ -113,34 +164,51 @@
 #' @noRd
 .check_whole_sum <- function(x, name, tol = NULL) {
   s <- sum(x)
+  # Finite values can sum to Inf
+  if (!is.finite(s)) {
+    .abort(
+      sprintf("sum(%s) is not finite: the values exceed the range of a double",
+              name),
+      class = .input_class(name),
+      call. = FALSE
+    )
+  }
   if (is.null(tol)) {
     tol <- max(1e-10, 64 * .Machine$double.eps * (length(x) + s))
   }
   if (abs(s - round(s)) > tol) {
-    stop(
-      sprintf("sum(%s) = %.6g is not close to an integer", name, s),
+    .abort(
+      # Enough digits to show the gap, which six digits rounded away:
+      # 1.999999998 printed as 2
+      sprintf(
+        "sum(%s) = %.15g is not close to an integer (%.2g from %.0f, tolerance %.2g)",
+        name, s, abs(s - round(s)), round(s), tol
+      ),
+      class = .input_class(name),
       call. = FALSE
     )
   }
   if (round(s) < 1L) {
-    stop(
+    .abort(
       sprintf(
         "sum(%s) = %.4g rounds to 0; need at least n = 1 for fixed-size sampling",
         name,
         s
       ),
+      class = .input_class(name),
       call. = FALSE
     )
   }
   # as.integer() would turn a larger sum into NA, which then reaches C.
   if (round(s) > .Machine$integer.max) {
-    stop(
+    .abort(
       sprintf(
         "sum(%s) = %.6g exceeds the largest supported sample size, %d",
         name,
         s,
         .Machine$integer.max
       ),
+      class = .input_class(name),
       call. = FALSE
     )
   }
@@ -161,13 +229,13 @@
 .check_prn <- function(prn, N) {
   .check_numeric_vector(prn, "prn")
   if (length(prn) != N) {
-    stop(
+    .abort(
       sprintf("'prn' must have length %d (same as population size)", N),
       call. = FALSE
     )
   }
   if (any(prn <= 0) || any(prn >= 1)) {
-    stop("'prn' values must be in the open interval (0, 1)", call. = FALSE)
+    .abort("'prn' values must be in the open interval (0, 1)", call. = FALSE)
   }
   invisible(TRUE)
 }
@@ -188,18 +256,34 @@
 
 #' Validate a method registry name
 #'
+#' `arg` names the argument in the message. As `method`, the refusal is a
+#' method that names no method, with class `sondage_error_unknown_method`.
+#'
 #' @keywords internal
 #' @noRd
-.check_method_name <- function(name) {
+.check_method_name <- function(name, arg = "name") {
   if (!.is_method_name(name)) {
-    stop("'name' must be a non-empty character string", call. = FALSE)
+    if (identical(arg, "method")) {
+      .abort(
+        "'method' must be one method name, a non-empty character string",
+        class = "sondage_error_unknown_method",
+        data = list(method = name),
+        call. = FALSE
+      )
+    }
+    .abort(sprintf("'%s' must be a non-empty character string", arg),
+           call. = FALSE)
   }
   name
 }
 
 #' Match a documented character choice without exposing match.arg internals
 #'
-#' Partial matching is deliberately preserved for backward compatibility.
+#' An unambiguous abbreviation still selects its choice, for backward
+#' compatibility, but warns with class `sondage_warning_partial_match`:
+#' abbreviations are deprecated and will be refused in a future version.
+#' A registered name that abbreviated a built-in one silently changed what
+#' such a call selected, which register_method() now refuses.
 #'
 #' @keywords internal
 #' @noRd
@@ -210,6 +294,21 @@
   if (is.character(x) && length(x) == 1L && !is.na(x)) {
     match <- pmatch(x, choices, nomatch = 0L)
     if (!is.na(match) && match > 0L) {
+      if (!identical(x, choices[[match]])) {
+        .warn(
+          sprintf(
+            paste0(
+              "%s = \"%s\" selected \"%s\" as an abbreviation. ",
+              "Abbreviations are deprecated and will be refused in a future ",
+              "version. Write the full name."
+            ),
+            name, x, choices[[match]]
+          ),
+          class = "sondage_warning_partial_match",
+          data = list(argument = name, value = x, match = choices[[match]]),
+          call. = FALSE
+        )
+      }
       return(choices[[match]])
     }
   }
@@ -226,8 +325,11 @@
       quoted[[length(quoted)]]
     )
   }
-  stop(
+  unknown_method <- identical(name, "method")
+  .abort(
     sprintf("'%s' must be one of %s", name, alternatives),
+    class = if (unknown_method) "sondage_error_unknown_method" else character(),
+    data = if (unknown_method) list(method = x) else list(),
     call. = FALSE
   )
 }
@@ -238,7 +340,7 @@
 #' @noRd
 .check_flag <- function(x, name) {
   if (!is.logical(x) || length(x) != 1L || is.na(x) || !is.null(dim(x))) {
-    stop(sprintf("'%s' must be TRUE or FALSE", name), call. = FALSE)
+    .abort(sprintf("'%s' must be TRUE or FALSE", name), call. = FALSE)
   }
   x
 }
@@ -249,37 +351,43 @@
 #' @param name Parameter name for error messages.
 #' @param integer If TRUE, require a value close to an integer and return an
 #'   integer. Otherwise, return a double.
-#' @param tol Tolerance used when `integer = TRUE`.
+#' @param tol Tolerance used when `integer = TRUE`, relative to
+#'   `max(1, abs(x))`.
 #'
 #' @keywords internal
 #' @noRd
-.check_number <- function(x, name, integer = FALSE, tol = 1e-4) {
+.check_number <- function(x, name, integer = FALSE,
+                          tol = sqrt(.Machine$double.eps)) {
   if (length(x) != 1L || !is.null(dim(x))) {
-    stop(sprintf("'%s' must be a single numeric value", name), call. = FALSE)
+    .abort(sprintf("'%s' must be a single numeric value", name), call. = FALSE)
   }
   if (is.na(x)) {
-    stop(sprintf("'%s' must not be NA", name), call. = FALSE)
+    .abort(sprintf("'%s' must not be NA", name), call. = FALSE)
   }
   if (!is.numeric(x)) {
-    stop(sprintf("'%s' must be a single numeric value", name), call. = FALSE)
+    .abort(sprintf("'%s' must be a single numeric value", name), call. = FALSE)
   }
   if (!is.finite(x)) {
-    stop(sprintf("'%s' must be finite", name), call. = FALSE)
+    .abort(sprintf("'%s' must be finite", name), call. = FALSE)
   }
   if (!integer) {
     return(as.double(x))
   }
 
+  # Relative for large values, capped at 1e-5 so that it stays below 0.5
   r <- round(x)
-  if (abs(x - r) > tol) {
-    stop(
-      sprintf("%s (%.6g) is not close to an integer", name, x),
+  if (abs(x - r) > min(tol * max(1, abs(x)), 1e-5)) {
+    .abort(
+      sprintf(
+        "%s (%.15g) is not close to an integer (%.2g from %.0f)",
+        name, x, abs(x - r), r
+      ),
       call. = FALSE
     )
   }
   # as.integer() would turn a larger value into NA, which then reaches C.
   if (abs(r) > .Machine$integer.max) {
-    stop(
+    .abort(
       sprintf(
         "'%s' = %.6g exceeds the largest supported integer, %d",
         name,
@@ -305,7 +413,7 @@
     all(is.finite(idx)) && all(idx == floor(idx)) &&
     all(idx >= 1 & idx <= N) && !anyDuplicated(idx)
   if (!ok) {
-    stop(
+    .abort(
       sprintf(
         "the design's $sample must hold distinct unit indices between 1 and N = %d",
         N
@@ -322,22 +430,22 @@
 #' @noRd
 .check_sample_idx <- function(sample_idx, N) {
   if (!is.numeric(sample_idx) || !is.null(dim(sample_idx))) {
-    stop("'sample_idx' must be an integer vector", call. = FALSE)
+    .abort("'sample_idx' must be an integer vector", call. = FALSE)
   }
   if (anyNA(sample_idx)) {
-    stop("'sample_idx' must not contain missing values", call. = FALSE)
+    .abort("'sample_idx' must not contain missing values", call. = FALSE)
   }
   if (any(!is.finite(sample_idx)) || any(sample_idx != floor(sample_idx))) {
-    stop("'sample_idx' must contain whole numbers", call. = FALSE)
+    .abort("'sample_idx' must contain whole numbers", call. = FALSE)
   }
   if (any(sample_idx < 1 | sample_idx > N)) {
-    stop(
+    .abort(
       sprintf("'sample_idx' values must be between 1 and length(pik) = %d", N),
       call. = FALSE
     )
   }
   if (anyDuplicated(sample_idx)) {
-    stop("'sample_idx' must not contain duplicate indices", call. = FALSE)
+    .abort("'sample_idx' must not contain duplicate indices", call. = FALSE)
   }
   as.integer(sample_idx)
 }
@@ -370,7 +478,7 @@
     sprintf("'%s'", names[bad])
   )
   labels <- unique(labels)
-  stop(
+  .abort(
     sprintf(
       "unused argument%s in '...': %s",
       if (length(labels) == 1L) "" else "s",
@@ -397,7 +505,7 @@
       alternatives
     )
   }
-  stop(message, call. = FALSE)
+  .abort(message, call. = FALSE)
 }
 
 #' Validate replicate count and permanent-random-number compatibility
@@ -413,13 +521,13 @@
 ) {
   nrep <- .check_number(nrep, "nrep", integer = TRUE)
   if (nrep < 1L) {
-    stop("'nrep' must be at least 1", call. = FALSE)
+    .abort("'nrep' must be at least 1", call. = FALSE)
   }
   if (!is.null(prn) && !supports_prn) {
     .stop_unsupported_prn(method, supported)
   }
   if (!is.null(prn) && nrep > 1L) {
-    stop(
+    .abort(
       "prn and nrep > 1 cannot be used together. ",
       "Permanent random numbers produce identical samples across replicates. ",
       "Use a loop with different prn vectors for coordinated repeated sampling.",
@@ -439,7 +547,7 @@
 #' @keywords internal
 #' @noRd
 .stop_eps_removed <- function() {
-  stop(
+  .abort(
     "'eps' no longer modifies the design. Units are excluded or selected ",
     "with certainty only when pik is exactly 0 or exactly 1; all other ",
     "values are sampled as given.",
@@ -459,7 +567,7 @@
 .check_eps <- function(eps, name = "eps") {
   eps <- .check_number(eps, name)
   if (eps <= 0 || eps >= 0.5) {
-    stop(
+    .abort(
       sprintf("'%s' must be in the open interval (0, 0.5)", name),
       call. = FALSE
     )
@@ -481,13 +589,16 @@
 .check_hits <- function(hits) {
   .check_numeric_vector(hits, "hits")
   if (any(!is.finite(hits))) {
-    stop("'hits' values must be finite (no Inf or NaN)", call. = FALSE)
+    .abort("'hits' values must be finite (no Inf or NaN)", class = "sondage_error_invalid_hits",
+      call. = FALSE)
   }
   if (any(hits < 0)) {
-    stop("'hits' values must be non-negative", call. = FALSE)
+    .abort("'hits' values must be non-negative", class = "sondage_error_invalid_hits",
+      call. = FALSE)
   }
   if (sum(hits) == 0) {
-    stop("sum of 'hits' must be positive", call. = FALSE)
+    .abort("sum of 'hits' must be positive", class = "sondage_error_invalid_hits",
+      call. = FALSE)
   }
   .check_whole_sum(hits, "hits")
 }

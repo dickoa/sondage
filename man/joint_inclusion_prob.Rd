@@ -13,10 +13,11 @@ joint_inclusion_prob(x, ...)
 
 \method{joint_inclusion_prob}{wr}(x, ...)
 
-\method{joint_inclusion_prob}{default}(x, ...)
+\method{joint_inclusion_prob}{default}(x, method, sample = NULL, eps = 1e-06, ...)
 }
 \arguments{
-\item{x}{A without-replacement design object (class \code{"wor"}).}
+\item{x}{A without-replacement design object (class \code{"wor"}), or a
+numeric vector of inclusion probabilities with \code{method}.}
 
 \item{...}{Additional arguments passed to the \code{joint_fn} of methods
 registered via \code{\link[=register_method]{register_method()}}.}
@@ -27,14 +28,29 @@ but n is manageable. Default \code{FALSE}.}
 
 \item{eps}{High-entropy approximation boundary tolerance (default
 1e-6), used only by the HE-approximate methods (\code{brewer}, \code{sps},
-\code{pareto}, \code{cube}). See \code{\link[=he_jip]{he_jip()}}. The exact \code{cps}, \code{sampford},
-and \code{systematic} methods ignore it and treat only exact 0/1 as
-excluded/certainty units.}
+\code{pareto}, \code{cube}) and by registered methods whose \code{joint_fn} takes
+\code{eps}. See \code{\link[=he_jip]{he_jip()}}. Brewer with two draws left has exact joint
+probabilities and does not read it. The other methods treat only
+exact 0/1 as excluded or certainty units, and refuse an \code{eps} given
+to them, here or through \code{\link[=sampling_cov]{sampling_cov()}}.}
+
+\item{method}{For a numeric \code{x}, the without-replacement method whose
+joint inclusion probabilities are wanted: a method of
+\code{\link[=equal_prob_wor]{equal_prob_wor()}}, \code{\link[=unequal_prob_wor]{unequal_prob_wor()}} or \code{\link[=balanced_wor]{balanced_wor()}}, or a
+registered \code{"wor"} or \code{"balanced"} method. \code{"srs"} and \code{"bernoulli"}
+need equal values in \code{x}.}
+
+\item{sample}{For a numeric \code{x}, the distinct units whose submatrix is
+wanted, as indices into \code{x}, or \code{NULL} (the default) for the full
+N x N matrix. The submatrix follows the order of \code{sample}.}
 }
 \value{
 A symmetric N x N matrix (or n x n if \code{sampled_only = TRUE})
 of joint inclusion probabilities. Diagonal entries are the
-first-order inclusion probabilities \eqn{\pi_i}. When the stored
+first-order inclusion probabilities \eqn{\pi_i}: those the design
+realizes for the exact joints of \code{cps}, \code{sampford}, \code{systematic} and
+\code{brewer} with two draws, which equal \code{pik} to the tolerances given in
+Details, and \code{pik} itself otherwise. When the stored
 probability vector is named, those names are used as row and column
 names. An otherwise unnamed sampled-only matrix is labeled with the
 sampled population indices.
@@ -50,40 +66,93 @@ The computation depends on the method stored in the design object:
 \describe{
 \item{Exact}{\code{cps} (probability-domain Poisson-binomial
 recurrences), \code{sampford} (elementary-symmetric recurrences),
-\code{systematic} (circular interval overlap), \code{poisson}
-(\eqn{\pi_{ij} = \pi_i \pi_j}{pi_ij = pi_i pi_j}), \code{srs}, and \code{bernoulli}.}
-\item{Approximate}{\code{brewer}, \code{sps}, \code{pareto}, and \code{cube} use the
+\code{systematic} (circular interval overlap, where an overlap within
+the rounding of the stored \code{pik} is returned as 0, see below), \code{poisson}
+(\eqn{\pi_{ij} = \pi_i \pi_j}{pi_ij = pi_i pi_j}), \code{srs}, and \code{bernoulli}.
+Also \code{brewer} when two draws remain after the units with
+\eqn{\pi_k = 1}{pi_k = 1}, in the closed form of Brewer's two-unit
+procedure, whose joint probabilities equal those of Sampford's at
+\eqn{n = 2}{n = 2} (Brewer, 1975). The exact rule, which \code{eps} does
+not affect, is stated in \code{\link[=method_spec]{method_spec()}}.}
+\item{Approximate}{\code{brewer} with three draws or more, \code{sps}, \code{pareto},
+and \code{cube} use the
 high-entropy approximation (Brewer & Donadio, 2003, eq. 18):
 \eqn{\pi_{ij} \approx \pi_i \pi_j (c_i + c_j) / 2}{pi_ij ~ pi_i pi_j (c_i + c_j) / 2}.
 This guarantees symmetry,
-\eqn{0 \leq \pi_{ij} \leq \min(\pi_i, \pi_j)}{0 <= pi_ij <= min(pi_i, pi_j)}, and correct
+\eqn{\max(0, \pi_i + \pi_j - 1) \leq \pi_{ij} \leq \min(\pi_i, \pi_j)}{max(0, pi_i + pi_j - 1) <= pi_ij <= min(pi_i, pi_j)},
+and correct
 diagonal, but \strong{not} the marginal identity
-\eqn{\sum_{j \neq i} \pi_{ij} = (n-1)\pi_i}{sum_(j != i) pi_ij = (n - 1) pi_i}. The defect is
+\eqn{\sum_{j \neq i} \pi_{ij} = (n-1)\pi_i}{sum_(j != i) pi_ij = (n - 1) pi_i}. A
+value of the formula below \eqn{\pi_i + \pi_j - 1}{pi_i + pi_j - 1},
+which no design can have, is raised to it. This happens at high
+sampling fractions. The defect is
 typically small but grows with skewed \eqn{\pi_k} and small
 \eqn{n}. A warning is issued when it exceeds 5\% of \eqn{n}.
+The defect is measured on row sums of the formula before that
+raise, so errors that cancel within a
+row go unseen. For \code{brewer} with three draws or more and a
+\eqn{\pi_k}{pi_k} near 1, the approximation can be far off without a
+warning. On the six-unit example of Brewer (1975, Table 1), with
+\eqn{n = 3}{n = 3} and a largest \eqn{\pi_k}{pi_k} of 0.99, a pair is
+off by 32\% (0.0440 against 0.0333) while the defect is 1.9\% of
+\eqn{n}{n}. The exact joint probabilities need every sample of
+\eqn{n - 2}{n - 2} units from the other \eqn{N - 2}{N - 2} (Brewer,
+1975), which only very small frames allow.
 For \code{cube}, the approximation ignores strata and balancing
-constraints, see \code{\link[=balanced_wor]{balanced_wor()}}.
+constraints, see \code{\link[=balanced_wor]{balanced_wor()}}. A cube design of random size,
+drawn with strata whose \code{pik} do not sum to whole numbers, has no
+approximation, and the call stops with an error of class
+\code{sondage_error_no_joint}.
 Use \code{method = "cps"} when exact second-order probabilities are
 needed. For \code{sps} and \code{pareto}, the approximation uses the
 stored target \code{pik}, not the exact finite-population
 probabilities.}
+\item{Not available}{\code{lpm2} and \code{scps} of \code{\link[=balanced_wor]{balanced_wor()}}, for which
+sondage computes no joint probabilities, and registered methods
+without a \code{joint_fn}. The call stops with an error of class
+\code{sondage_error_no_joint}.}
 }
 
 For \strong{systematic PPS}, some off-diagonal entries may be
-exactly zero (pairs that never co-occur). See \code{\link[=sampling_cov]{sampling_cov()}}.
+exactly zero (pairs that never co-occur). Values such as 0.2 or 1/3
+have no exact double, so arcs that abut in the intended design overlap
+by a rounding residue in the stored values. An overlap within the
+rounding of the probabilities stored between the two units, a few
+\code{.Machine$double.eps} times their sum, is therefore returned as 0. A
+true overlap that small cannot be told apart from an intended zero and
+is returned as 0 too. See \code{\link[=sampling_cov]{sampling_cov()}}.
 
 When \code{sampled_only = TRUE}, only the n x n submatrix for sampled
 units is returned. All methods compute this directly without
-allocating the full N x N matrix, so large N is feasible
-(e.g. N = 50 000 with n = 200). The marginal defect diagnostic
-is skipped because the row-sum identity only holds for the full
-matrix.
+allocating the full N x N matrix, so large N is feasible. The
+marginal defect diagnostic
+runs on both routes and warns on the same designs. On this route the
+row sums of the full matrix are computed without forming it, in
+O(N log N) time.
 
-For \code{cps}, the fixed-point calibration used to produce the joint
-probabilities can emit a "CPS calibration did not reach tolerance"
-warning for \code{pik} values very close to 0 or 1. The realized joint
-probabilities differ from their exact values by up to the reported
-\code{max_diff}, see \code{\link[=unequal_prob_wor]{unequal_prob_wor()}} for context and remediation.
+Given a numeric vector of inclusion probabilities and a \code{method}, the
+function computes what it would for a sample drawn with that method,
+without a design object. This suits a caller that holds the
+probabilities and the selected units of a sample drawn in pieces, such
+as one stratum or stage at a time. \code{sample} takes the place of
+\code{sampled_only = TRUE}, and the submatrix follows its order.
+
+An exact joint describes the design that is drawn, and a draw cannot
+always meet \code{pik} exactly. \code{cps} meets it to its calibration tolerance
+(see \code{\link[=unequal_prob_wor]{unequal_prob_wor()}}), and \code{sampford}, \code{systematic} and \code{brewer}
+with two draws to the rounding of \code{sum(pik)}. For these methods the
+diagonal holds the first-order inclusion probabilities the design
+realizes, not \code{pik}. The pairs of each row then sum to
+\eqn{(n - 1)} times its diagonal entry, and \code{\link[=sampling_cov]{sampling_cov()}}, which
+centers on that diagonal, has rows that sum to zero. For \code{systematic},
+a pair returned as 0 under the rule above leaves its two rows short by
+its overlap. The other methods have \code{pik} on the diagonal. The stored
+\code{pik} and \code{\link[=inclusion_prob]{inclusion_prob()}} are the supplied values for every method.
+
+For \code{cps}, the calibration warns with class
+\code{sondage_warning_cps_calibration} when the targets cannot all be met.
+The diagonal then differs from \code{pik} by up to the reported
+\code{max_error}.
 }
 \examples{
 pik <- c(0.2, 0.4, 0.6, 0.8)
@@ -93,6 +162,17 @@ joint_inclusion_prob(s)
 # Only the n x n submatrix for sampled units
 joint_inclusion_prob(s, sampled_only = TRUE)
 
+# From the probabilities alone, for units in a chosen order
+joint_inclusion_prob(pik, method = "cps", sample = c(4, 2))
+
+}
+\references{
+Brewer, K.R.W. (1975). A simple procedure for sampling pi-ps wor.
+\emph{Australian Journal of Statistics}, 17(3), 166-172.
+
+Brewer, K.R.W. and Donadio, M.E. (2003). The high entropy variance of
+the Horvitz-Thompson estimator. \emph{Survey Methodology}, 29(2),
+189-196.
 }
 \seealso{
 \code{\link[=joint_expected_hits]{joint_expected_hits()}} for the with-replacement analogue,

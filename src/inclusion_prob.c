@@ -24,19 +24,8 @@ SEXP C_inclusion_prob(SEXP a, SEXP n) {
     SEXP pik = PROTECT(allocVector(REALSXP, len));
     double *pik_ptr = REAL(pik);
 
-    /*
-     * The R wrapper (inclusion_prob.default) validates that x contains no
-     * NA / NaN / Inf before calling us, so we never see non-finite input
-     * here and can operate on plain doubles.
-     *
-     * Sizes are divided by their maximum before summation so the result
-     * is invariant to rescaling of x: raw sums of very large sizes would
-     * overflow to Inf, and sums of subnormal sizes lose all precision.
-     *
-     * n may be fractional (the expected size of a random-size design).
-     * The domain is 0 <= n <= n_pos, checked exactly: any tolerance would
-     * let a tiny target through on all-zero sizes.
-     */
+    /* x is finite (checked in R). Sizes are divided by their maximum, so
+     * the result does not depend on the scale of x. n may be fractional. */
     double max_a = 0.0;
     for (int i = 0; i < len; i++) {
         if (a_ptr[i] > max_a) max_a = a_ptr[i];
@@ -69,10 +58,7 @@ SEXP C_inclusion_prob(SEXP a, SEXP n) {
     const double scale = n_val / sum_a;
     int n_capped = 0;
     double sum_uncapped = 0.0;
-    /*
-     * Uncapped values are a / base times a factor common to all of them.
-     * max_u is the largest raw size among the uncapped units.
-     */
+    /* Uncapped values are a / base times a common factor */
     double base = max_a;
     double max_u = 0.0;
 
@@ -88,28 +74,14 @@ SEXP C_inclusion_prob(SEXP a, SEXP n) {
         }
     }
 
-    /*
-     * A unit is uncapped while its size is positive and its pik below 1.
-     * Its pik can be 0 when its size underflowed against the base.
-     */
+    /* Uncapped: positive size and pik below 1 */
     while (n_capped > 0 && max_u > 0.0) {
         R_CheckUserInterrupt();
         double remaining_n = n_val - (double)n_capped;
 
         if (max_u < 1e-200 * base) {
-            /*
-             * Sizes span 1e200 or more, and the units that set the base
-             * are all certain. The remaining values were divided by a
-             * base so large that they may be subnormal or 0, with few or
-             * no significant bits, and scaling them up would amplify the
-             * loss or overflow to Inf. Recompute them from the raw sizes
-             * against the largest uncapped size, halved so that they stay
-             * below the capped value 1. A unit still subnormal against
-             * the new base is at least 1e108 times smaller than the
-             * largest uncapped unit, so its probability, and its error,
-             * are below 1e-108. Inputs with a smaller span never reach
-             * this branch.
-             */
+            /* Sizes span 1e200 or more and the base units are all certain:
+             * recompute from the raw sizes against the largest uncapped one */
             base = max_u;
             sum_uncapped = 0.0;
             for (int i = 0; i < len; i++) {
@@ -150,12 +122,7 @@ SEXP C_inclusion_prob(SEXP a, SEXP n) {
         max_u = new_max_u;
     }
 
-    /*
-     * With n <= n_pos the capping always has a solution, and the
-     * recomputation above keeps the factor finite, so this is not expected
-     * to fire. It keeps a numerical failure from being returned as a
-     * design. Written as !(<=) so that a NaN total fails.
-     */
+    /* Not expected to fire; !(<=) so that a NaN total fails */
     double total = 0.0;
     for (int i = 0; i < len; i++) total += pik_ptr[i];
     if (!(fabs(total - n_val) <= 64.0 * DBL_EPSILON * (double)len * n_val)) {
