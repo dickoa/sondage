@@ -18,8 +18,9 @@ when \code{name} is available through more than one entry point, as with
 }
 \value{
 A list with elements \code{dispatcher} (the sampling entry point),
-\code{type} (\code{"wor"}, \code{"wr"}, \code{"balanced"}, or \code{"balanced_wr"} for
-\code{\link[=balanced_wr]{balanced_wr()}}), \code{fixed_size} (logical),
+\code{type} (\code{"wor"}, \code{"wr"}, \code{"balanced_wor"} or \code{"balanced_wr"}), \code{replacement} (\code{"wor"} or \code{"wr"}, whether a unit
+can be selected more than once, for every method whatever its
+\code{type}), \code{fixed_size} (logical),
 \code{variance_family} (one of \code{"srs"}, \code{"pps_brewer"}, \code{"poisson"},
 \code{"wr"}, \code{"systematic"}, \code{"balanced"}, \code{"spatial"}, \code{"pmr"},
 \code{"unsupported"}, or \code{NULL} for a registered method that did not

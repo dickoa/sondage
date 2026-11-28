@@ -152,7 +152,8 @@ test_that("the joint expected hits have the exact structure of the design", {
     unname(joint_expected_hits(s, sampled_only = TRUE)),
     unname(J[idx, idx])
   )
-  expect_identical(joint_expected_hits(s, nsim = 5L), J)
+  # nsim was accepted and ignored; it is refused as eps is
+  expect_error(joint_expected_hits(s, nsim = 5L), "'nsim' has no effect")
 })
 
 test_that("pairs that never occur together are exactly zero", {

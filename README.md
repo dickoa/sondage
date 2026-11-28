@@ -1,5 +1,5 @@
 
-# sondage <img src="man/figures/sondage_logo.png" alt="svyplan logo" align="right" width="140" />
+# sondage
 
 <!-- badges: start -->
 
@@ -310,11 +310,11 @@ within each stratum, the cube has a random size and no joints.
 spatially balanced sampling algorithm into sondage’s dispatchers and
 generics. Methods registered with `type = "wor"` or `type = "wr"`
 dispatch through `unequal_prob_wor()` / `unequal_prob_wr()`, and
-balanced methods (`type = "balanced"`) through `balanced_wor()`, where
-they declare which design inputs they use (`supports_aux`,
+balanced methods (`type = "balanced_wor"`) through `balanced_wor()`,
+where they declare which design inputs they use (`supports_aux`,
 `supports_strata`, `supports_spread`):
 
-Here `type = "balanced"` names the dispatcher family, which includes
+Here `type = "balanced_wor"` names the dispatcher family, which includes
 spatially balanced designs. Spread-only methods such as LPM2 and SCPS do
 not exactly balance auxiliary totals. Their `supports_aux = FALSE`
 metadata makes that distinction enforceable rather than silently

@@ -224,7 +224,7 @@ test_that("a design is served only by a method of its own type", {
   expect_identical(joint_inclusion_prob(bal)[1, 2], 0.25)
   for (f in list(joint_inclusion_prob, sampling_cov)) {
     e <- expect_error(f(wor), class = "sondage_error_unknown_method")
-    expect_match(conditionMessage(e), "now registered as type 'balanced'",
+    expect_match(conditionMessage(e), "now registered as type 'balanced_wor'",
                  fixed = TRUE)
     expect_error(f(wor, sampled_only = TRUE),
                  class = "sondage_error_unknown_method")

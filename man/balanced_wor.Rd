@@ -29,8 +29,10 @@ additional variables to balance on.
 When \code{NULL}, only the sample size is balanced (equivalent to an
 unbalanced fixed-size design).}
 
-\item{strata}{An optional integer vector (length N) of stratum
-indicators (positive integers). Uses the stratified cube method
+\item{strata}{An optional vector (length N) of stratum indicators:
+positive integers, a character vector or a factor, without missing
+values. Unused factor levels are dropped. Uses the stratified cube
+method
 (Chauvet & \enc{Tillé}{Tille}, 2006; Chauvet, 2009) to preserve within-stratum
 sample sizes while balancing on \code{aux}. Requires \code{sum(pik)} within
 each stratum to be close to an integer for exact sizes. If not, a

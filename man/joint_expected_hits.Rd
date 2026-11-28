@@ -29,8 +29,9 @@ Default \code{FALSE}.}
 
 \item{nsim}{Number of simulations, passed to the \code{joint_fn} of a
 registered method that declares an \code{nsim} argument (default 10000).
-No built-in method simulates its joint expected hits: an \code{nsim}
-given to one is validated and has no effect.}
+No built-in method simulates its joint expected hits, so an \code{nsim}
+given to one is an error, here or through \code{\link[=sampling_cov]{sampling_cov()}}, as it is
+for a registered \code{joint_fn} that takes no \code{nsim}.}
 
 \item{method}{For a numeric \code{x}, the with-replacement method whose
 joint expected hits are wanted: a method of \code{\link[=equal_prob_wr]{equal_prob_wr()}} or

@@ -997,7 +997,7 @@ static double sampford_pair_direct(const double *p, const double *bnd,
         seen++;
     }
     const long double raw = q[ii] * q[jj] *
-        (((long double)m - p[ii] - p[jj]) * e[d] - g[d]);
+        (((long double)p[ii] + p[jj]) * e[d] + g[d]);
     return sampford_clamp_pair((double)ldexpl(raw / normalizer, shift),
                                bnd[ii], bnd[jj]);
 }
@@ -1030,8 +1030,13 @@ static void sampford_renorm(long double *E, long double *G, int *ex,
 
 /*
  * Build the polynomials E and G of all active units up to degree top, where
- * E[r] sums prod(q) and G[r] sums prod(q) * sum(p) over subsets of size r,
- * in the scaled form above. ex and ratio have top + 1 entries. A degree
+ * E[r] sums prod(q) and G[r] sums prod(q) * sum(1 - p) over subsets of
+ * size r, in the scaled form above. The argument p of these routines holds
+ * 1 - p. A sample s of size m has probability prod(q) (m - sum(p)) /
+ * normalizer, and m - sum(p) is sum(1 - p) over its units, so every
+ * weight is G at degree m: a sum of positive terms. Carrying sum(p) and
+ * forming m E - G lost the samples whose units are not all near 1 when
+ * m units are, and those units came out with probability exactly 1. ex and ratio have top + 1 entries. A degree
  * is rescaled after a unit when it leaves [2^-256, 2^256], so no
  * coefficient leaves the floating-point range. Returns 0 when one does
  * anyway (a non-finite input).
@@ -1132,7 +1137,7 @@ static double sampford_pair_fast(const double *p, const double *bnd,
         return NAN;
     }
     const long double raw = q[ii] * q[jj] *
-        (((long double)m - p[ii] - p[jj]) * e[d] - g[d]);
+        (((long double)p[ii] + p[jj]) * e[d] + g[d]);
     const double value = (double)ldexpl(raw / normalizer, shift);
     const double lo = fmax(0.0, bnd[ii] + bnd[jj] - 1.0);
     const double hi = fmin(bnd[ii], bnd[jj]);
@@ -1168,10 +1173,9 @@ static void sampford_without_one(const double *p, const long double *q,
 
 /*
  * First-order probability that the working design of size m selects
- * unit k, from the polynomials (e, g) of the other units. A sample s has
- * probability prod(q) (m - sum(p)) / normalizer, so the samples that
- * hold k weigh q_k ((m - p_k) e[m - 1] - g[m - 1]) and those that leave
- * it out m e[m] - g[m], both sums of positive terms. The second is
+ * unit k, from the polynomials (e, g) of the other units. The samples
+ * that hold k weigh q_k ((1 - p_k) e[m - 1] + g[m - 1]) and those that
+ * leave it out g[m], both sums of positive terms (pk holds 1 - p_k). The second is
  * returned through *out, the first as the value; the caller reads the
  * one its design needs (the complement design selects the units the
  * working design leaves out). Only the degree read must be set: m - 1
@@ -1186,11 +1190,10 @@ static double sampford_marginal(const long double *e, const long double *g,
                                 long double normalizer, const int *ex,
                                 double *out) {
     if (out) {
-        const long double raw = (long double)m * e[m] - g[m];
-        *out = (double)(raw / normalizer);
+        *out = (double)(g[m] / normalizer);
         return NAN;
     }
-    const long double raw = qk * (((long double)m - pk) * e[m - 1] - g[m - 1]);
+    const long double raw = qk * (pk * e[m - 1] + g[m - 1]);
     return (double)ldexpl(raw / normalizer, ex[m - 1] - ex[m]);
 }
 
@@ -1205,9 +1208,8 @@ static double sampford_marginal(const long double *e, const long double *g,
 /*
  * Probability that the working design of size m leaves out both ii and
  * jj, which is the pair's joint inclusion probability in the complement
- * design. The samples that hold neither unit weigh m e[m] - g[m], with
- * (e, g) the polynomials of the other units, a sum of positive terms as
- * in sampford_marginal(). (E2, G2) exclude ii up to degree m, with top2
+ * design. The samples that hold neither unit weigh g[m], with (e, g) the
+ * polynomials of the other units, as in sampford_marginal(). (E2, G2) exclude ii up to degree m, with top2
  * their full degree or negative when they stop at m. The second unit is
  * removed by deletion when that is stable and by the recurrence over the
  * other units otherwise.
@@ -1222,7 +1224,7 @@ static double sampford_pair_out(const double *p, const long double *q,
     if (sampford_deflate(E2, G2, top2, q[jj], (long double)p[jj], ratio, e,
                          g, m)) {
         const double value =
-            (double)(((long double)m * e[m] - g[m]) / normalizer);
+            (double)(g[m] / normalizer);
         /* The deletion subtracts; accept it when it agrees with the
          * complement value to that value's own accuracy */
         if (R_FINITE(value) && value >= 0.0 &&
@@ -1244,7 +1246,7 @@ static double sampford_pair_out(const double *p, const long double *q,
         }
         seen++;
     }
-    const double value = (double)(((long double)m * e[m] - g[m]) / normalizer);
+    const double value = (double)(g[m] / normalizer);
     return (R_FINITE(value) && value >= 0.0) ? value : approx;
 }
 
@@ -1396,8 +1398,11 @@ static SEXP sampford_jip_core(SEXP pik_sexp, const int *idx, int n_out,
     /* Working odds p / (1 - p); in the complement 1 - p is the original
      * pik, taken as given */
     double *odds = (double *) R_alloc(N, sizeof(double));
+    /* cw = 1 - p, the weight each unit adds to m - sum(p) of a sample */
+    double *cw = (double *) R_alloc(N, sizeof(double));
     for (int i = 0; i < N; i++) {
-        odds[i] = p[i] / (use_complement ? p_orig[i] : 1.0 - p[i]);
+        cw[i] = use_complement ? p_orig[i] : 1.0 - p[i];
+        odds[i] = p[i] / cw[i];
     }
     /* Scale the odds to limit growth in the ESP recurrence. */
     double max_odds = 0.0;
@@ -1425,13 +1430,13 @@ static SEXP sampford_jip_core(SEXP pik_sexp, const int *idx, int n_out,
     long double *G = R_allocLD(poly_len);
     int *ex = (int *) R_alloc(poly_len, sizeof(int));
     long double *ratio = R_allocLD(poly_len);
-    if (!sampford_build_poly(p, q, N, m, E, G, ex, ratio)) {
+    if (!sampford_build_poly(cw, q, N, m, E, G, ex, ratio)) {
         UNPROTECT(1);
         error("Sampford joint probabilities exceed the floating-point range "
               "of this platform");
     }
     /* In the units of degree m; degree d is scaled back by 2^(ex[d] - ex[m]) */
-    const long double normalizer = (long double)m * E[m] - G[m];
+    const long double normalizer = G[m];
     const int shift = ex[d] - ex[m];
     if (!(normalizer > 0.0L) || !isfinite(normalizer)) {
         UNPROTECT(1);
@@ -1453,48 +1458,49 @@ static SEXP sampford_jip_core(SEXP pik_sexp, const int *idx, int n_out,
     unsigned char *have_m = (unsigned char *) R_alloc(N, sizeof(unsigned char));
     memset(have_m, 0, (size_t)N * sizeof(unsigned char));
     for (int i = 0; i < N; i++) bnd[i] = p[i];
-    const int need = use_complement ? m : m - 1;
     for (int a = 0; a < n_out; a++) {
         if ((a & 127) == 0) R_CheckUserInterrupt();
         const int ka = idx ? idx[a] - 1 : a;
         const int iact = pop_to_active[ka];
         if (iact < 0 || have_m[iact]) continue;
         double pw = NAN;
+        const int by_out = p[iact] > 0.5;
+        const int need = by_out ? m : m - 1;
         for (int attempt = 0; attempt < 3 && ISNAN(pw); attempt++) {
             if (attempt == 0) {
                 if (!sampford_deflate(E, G, full ? N : -1, q[iact],
-                                      (long double)p[iact], ratio, E1, G1,
+                                      (long double)cw[iact], ratio, E1, G1,
                                       need)) continue;
             } else if (attempt == 1) {
                 if (full || !can_extend) continue;
-                if (!sampford_build_poly(p, q, N, N, E, G, ex, ratio)) {
+                if (!sampford_build_poly(cw, q, N, N, E, G, ex, ratio)) {
                     UNPROTECT(1);
                     error("Sampford joint probabilities exceed the "
                           "floating-point range of this platform");
                 }
                 full = 1;
-                sampford_deflate(E, G, N, q[iact], (long double)p[iact],
+                sampford_deflate(E, G, N, q[iact], (long double)cw[iact],
                                  ratio, E1, G1, need);
             } else {
-                sampford_without_one(p, q, N, iact, need, ratio, E1, G1);
+                sampford_without_one(cw, q, N, iact, need, ratio, E1, G1);
             }
-            double v;
-            if (use_complement) {
-                double out_w;
-                sampford_marginal(E1, G1, q[iact], (long double)p[iact], m,
-                                  normalizer, ex, &out_w);
-                v = 1.0 - out_w;
-                if (R_FINITE(out_w) && fabs(v - p[iact]) <= 1e-8) {
-                    pw = v;
-                    real_pop[ka] = out_w;
-                }
+            /* The smaller of the chances of being in and out of the
+             * working sample is computed, the other is its complement */
+            double w_in, w_out;
+            if (by_out) {
+                sampford_marginal(E1, G1, q[iact], (long double)cw[iact], m,
+                                  normalizer, ex, &w_out);
+                w_in = 1.0 - w_out;
             } else {
-                v = sampford_marginal(E1, G1, q[iact], (long double)p[iact],
-                                      m, normalizer, ex, NULL);
-                if (R_FINITE(v) && fabs(v - p[iact]) <= 1e-8) {
-                    pw = v;
-                    real_pop[ka] = v;
-                }
+                w_in = sampford_marginal(E1, G1, q[iact],
+                                         (long double)cw[iact], m,
+                                         normalizer, ex, NULL);
+                w_out = 1.0 - w_in;
+            }
+            if (R_FINITE(w_in) && fabs(w_in - p[iact]) <= 1e-8) {
+                pw = fmin(fmax(w_in, 0.0), 1.0);
+                real_pop[ka] = fmin(fmax(use_complement ? w_out : w_in, 0.0),
+                                    1.0);
             }
         }
         if (ISNAN(pw)) {
@@ -1512,7 +1518,7 @@ static SEXP sampford_jip_core(SEXP pik_sexp, const int *idx, int n_out,
         const int iact = pop_to_active[ka];
         if (iact < 0) continue;
         int have1 = sampford_deflate(E, G, full ? N : -1, q[iact],
-                                     (long double)p[iact], ratio, E1, G1,
+                                     (long double)cw[iact], ratio, E1, G1,
                                      full ? N - 1 : d);
         int have2 = 0, top2 = -1;
         for (int b = 0; b < a; b++) {
@@ -1520,25 +1526,25 @@ static SEXP sampford_jip_core(SEXP pik_sexp, const int *idx, int n_out,
             const int jact = pop_to_active[kb];
             if (jact < 0) continue;
             double work_v = have1 ?
-                sampford_pair_fast(p, bnd, q, E1, G1, full ? N - 1 : -1, m,
+                sampford_pair_fast(cw, bnd, q, E1, G1, full ? N - 1 : -1, m,
                                    iact, jact, normalizer, shift, ratio, e,
                                    g) : NAN;
             if (ISNAN(work_v) && !full && can_extend) {
-                if (!sampford_build_poly(p, q, N, N, E, G, ex, ratio)) {
+                if (!sampford_build_poly(cw, q, N, N, E, G, ex, ratio)) {
                     UNPROTECT(1);
                     error("Sampford joint probabilities exceed the "
                           "floating-point range of this platform");
                 }
                 full = 1;
                 have1 = sampford_deflate(E, G, N, q[iact],
-                                         (long double)p[iact], ratio, E1, G1,
+                                         (long double)cw[iact], ratio, E1, G1,
                                          N - 1);
-                work_v = sampford_pair_fast(p, bnd, q, E1, G1, N - 1, m,
+                work_v = sampford_pair_fast(cw, bnd, q, E1, G1, N - 1, m,
                                             iact, jact, normalizer, shift,
                                             ratio, e, g);
             }
             if (ISNAN(work_v)) {
-                work_v = sampford_pair_direct(p, bnd, q, N, m, iact, jact,
+                work_v = sampford_pair_direct(cw, bnd, q, N, m, iact, jact,
                                               normalizer, shift, ratio, e, g);
             }
             double v = work_v;
@@ -1553,18 +1559,18 @@ static SEXP sampford_jip_core(SEXP pik_sexp, const int *idx, int n_out,
             if (use_complement && v < SAMPFORD_RARE) {
                 if (!have2) {
                     if (sampford_deflate(E, G, full ? N : -1, q[iact],
-                                         (long double)p[iact], ratio, E2, G2,
+                                         (long double)cw[iact], ratio, E2, G2,
                                          full ? N - 1 : m)) {
                         top2 = full ? N - 1 : -1;
                     } else {
-                        sampford_without_one(p, q, N, iact, m, ratio, E2, G2);
+                        sampford_without_one(cw, q, N, iact, m, ratio, E2, G2);
                         top2 = -1;
                     }
                     have2 = 1;
                 }
                 /* No lower Frechet bound here: ri + rj - 1 cancels as
                  * the map does and would raise the pair */
-                v = fmin(sampford_pair_out(p, q, N, m, iact, jact, E2, G2,
+                v = fmin(sampford_pair_out(cw, q, N, m, iact, jact, E2, G2,
                                            top2, normalizer, ratio, e, g, v),
                          hi);
             }

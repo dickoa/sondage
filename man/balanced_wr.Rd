@@ -28,8 +28,9 @@ The sample size constraint (\code{hits} itself) is always added as the
 first column. The landing phase relaxes the columns from the last,
 so order them by importance.}
 
-\item{strata}{An optional integer vector (length N) of stratum
-indicators (positive integers). Uses the stratified cube scheme of
+\item{strata}{An optional vector (length N) of stratum indicators:
+positive integers, a character vector or a factor, without missing
+values. Uses the stratified cube scheme of
 \code{\link[=balanced_wor]{balanced_wor()}} (Chauvet & \enc{Tillé}{Tille}, 2006; Chauvet, 2009)
 in its with-replacement form, which keeps the number of hits in each
 stratum while balancing on \code{aux}. Requires \code{sum(hits)} within each

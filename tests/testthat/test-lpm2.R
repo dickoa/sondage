@@ -307,7 +307,7 @@ test_that("print works for lpm2 objects", {
 
 test_that("method_spec reports lpm2 capabilities", {
   spec <- method_spec("lpm2")
-  expect_equal(spec$type, "balanced")
+  expect_equal(spec$type, "balanced_wor")
   expect_true(spec$fixed_size)
   # A spread design, which a local-mean variance form describes
   expect_equal(spec$variance_family, "spatial")

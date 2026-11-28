@@ -6,7 +6,7 @@
 \usage{
 register_method(
   name,
-  type = c("wor", "wr", "balanced"),
+  type = c("wor", "wr", "balanced_wor"),
   sample_fn,
   joint_fn = NULL,
   fixed_size = TRUE,
@@ -25,8 +25,9 @@ register_method(
 collide with a built-in method name.}
 
 \item{type}{\code{"wor"} (without replacement), \code{"wr"} (with
-replacement), or \code{"balanced"} (balanced without replacement,
-dispatched through \code{\link[=balanced_wor]{balanced_wor()}}).}
+replacement), or \code{"balanced_wor"} (balanced without replacement,
+dispatched through \code{\link[=balanced_wor]{balanced_wor()}}). \code{"balanced"}, the former name
+of \code{"balanced_wor"}, is still accepted and registers the same type.}
 
 \item{sample_fn}{A function that draws a sample. See \strong{Contracts}
 below.}
@@ -53,7 +54,7 @@ numbers for sample coordination? \code{TRUE} or \code{FALSE}, for every
 method type. \code{NULL} (the default) resolves to \code{FALSE}.}
 
 \item{supports_aux}{Does this method use auxiliary balancing
-variables? Set to \code{TRUE} or \code{FALSE} for \code{type = "balanced"}.
+variables? Set to \code{TRUE} or \code{FALSE} for \code{type = "balanced_wor"}.
 \code{NULL} (the default) resolves to \code{TRUE} for balanced methods and
 \code{FALSE} otherwise. Set it to \code{FALSE} for spread-only (spatially
 balanced) methods such as the local pivotal method, so that passing
@@ -61,7 +62,7 @@ balanced) methods such as the local pivotal method, so that passing
 ignored. Leave \code{NULL} for \code{"wor"} and \code{"wr"} methods.}
 
 \item{supports_strata}{Does this method support stratified balanced
-sampling? Set to \code{TRUE} or \code{FALSE} for \code{type = "balanced"}.
+sampling? Set to \code{TRUE} or \code{FALSE} for \code{type = "balanced_wor"}.
 \code{NULL} (the default) resolves to \code{FALSE}. When \code{FALSE}, passing
 \code{strata} to \code{\link[=balanced_wor]{balanced_wor()}} with this method is an error, and
 \code{sample_fn} does not need a \code{strata} argument. Leave \code{NULL} for
@@ -69,7 +70,7 @@ sampling? Set to \code{TRUE} or \code{FALSE} for \code{type = "balanced"}.
 
 \item{supports_spread}{Does this method support spatial spreading
 (well-spread / spatially balanced sampling)? Set to \code{TRUE} or
-\code{FALSE} for \code{type = "balanced"}. \code{NULL} (the default) resolves to
+\code{FALSE} for \code{type = "balanced_wor"}. \code{NULL} (the default) resolves to
 \code{FALSE}. When \code{FALSE}, passing \code{spread} to \code{\link[=balanced_wor]{balanced_wor()}} with
 this method is an error, and \code{sample_fn} does not need a \code{spread}
 argument. When \code{TRUE}, the method may use \code{spread} but is still called
@@ -81,7 +82,7 @@ probability taxonomy, for downstream packages that weight or
 record per-unit selection probabilities:
 \itemize{
 \item \code{"exact"}: the true first-order inclusion probabilities
-(types \code{"wor"} and \code{"balanced"}) or expected hits (type
+(types \code{"wor"} and \code{"balanced_wor"}) or expected hits (type
 \code{"wr"}) equal the \code{pik} or \code{hits} vector passed to \code{sample_fn},
 as for Sampford or the cube method.
 \item \code{"approximate"}: \code{pik} or \code{hits} is the method's first-order target,
@@ -115,7 +116,7 @@ author that sondage cannot verify. The package vignette shows
 how to check a first-order contract by simulation.}
 
 \item{joint_probabilities}{How \code{joint_fn} computes the joint inclusion
-probabilities (types \code{"wor"} and \code{"balanced"}) or joint expected hits
+probabilities (types \code{"wor"} and \code{"balanced_wor"}) or joint expected hits
 (type \code{"wr"}): \code{"exact"}, \code{"approximate"} (a documented approximation,
 such as the high-entropy one of \code{\link[=he_jip]{he_jip()}}), or \code{"simulated"} (Monte
 Carlo, so the values carry simulation error). \code{"none"} declares that
@@ -191,7 +192,7 @@ dispatcher validates the type, range, size, and replacement rules
 before constructing the sample object.}
 }
 
-\strong{\code{sample_fn(pik, n = NULL, aux = NULL, ...)}} (type \code{"balanced"})
+\strong{\code{sample_fn(pik, n = NULL, aux = NULL, ...)}} (type \code{"balanced_wor"})
 \describe{
 \item{\code{pik}}{Inclusion probabilities, numeric vector of length N.}
 \item{\code{n}}{Target sample size (integer when \code{fixed_size},
@@ -225,7 +226,7 @@ the returned indices.}
 }
 
 \strong{\code{joint_fn(pik, sample_idx = NULL, ...)}} (optional, types \code{"wor"}
-and \code{"balanced"})
+and \code{"balanced_wor"})
 \describe{
 \item{\code{pik}}{Inclusion probabilities, numeric vector of length N.}
 \item{\code{eps}}{If the function explicitly declares an \code{eps} formal,
@@ -290,11 +291,11 @@ depend on the order and can be zero. Requires \code{type = "wor"} and
 \code{fixed_size = TRUE}.}
 \item{\code{"balanced"}}{Balanced on auxiliary totals, as for the cube
 method, so a residual variance form for balanced sampling applies.
-Requires \code{type = "balanced"}, \code{fixed_size = TRUE}, and
+Requires \code{type = "balanced_wor"}, \code{fixed_size = TRUE}, and
 \code{supports_aux = TRUE}.}
 \item{\code{"spatial"}}{Spread over a space, as for the local pivotal
 method or spatially correlated Poisson sampling, so a local-mean
-variance form applies. Requires \code{type = "balanced"} and
+variance form applies. Requires \code{type = "balanced_wor"} and
 \code{supports_spread = TRUE}.}
 \item{\code{"unsupported"}}{No linearization treatment is valid.
 Consumers should refuse to linearize and point to replicate
@@ -305,7 +306,7 @@ random-size schemes. Always allowed.}
 Each type allows only the families that can describe it. Type
 \code{"wor"} allows \code{"srs"}, \code{"pps_brewer"}, \code{"poisson"}, \code{"systematic"},
 and \code{"unsupported"}. Type \code{"wr"} allows \code{"wr"}, \code{"pmr"}, and
-\code{"unsupported"}. Type \code{"balanced"} allows \code{"pps_brewer"}, \code{"balanced"},
+\code{"unsupported"}. Type \code{"balanced_wor"} allows \code{"pps_brewer"}, \code{"balanced"},
 \code{"spatial"}, and \code{"unsupported"}, since balancing constraints couple
 selections across units and \code{"poisson"} can never hold for them.
 
@@ -337,7 +338,7 @@ s$method
 my_balanced <- function(pik, n = NULL, aux = NULL, ...) {
   sample.int(length(pik), size = n, prob = pik)
 }
-register_method("toy_bal", type = "balanced", sample_fn = my_balanced)
+register_method("toy_bal", type = "balanced_wor", sample_fn = my_balanced)
 s <- balanced_wor(c(0.3, 0.3, 0.4), method = "toy_bal")
 s$method
 

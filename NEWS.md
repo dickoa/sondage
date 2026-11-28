@@ -44,7 +44,10 @@ Changes since 0.15.0, the previous CRAN release.
 
 * `joint_expected_hits()` computes Chromy's joint expected hits exactly,
   from the closed form of the randomized procedure (Chauvet, 2021), instead
-  of by Monte Carlo. `nsim` no longer affects Chromy.
+  of by Monte Carlo. No built-in method simulates its joint expected hits
+  any more, so an `nsim` given to one is an error, in
+  `joint_expected_hits()` and through `sampling_cov()`. It is still passed
+  to a registered `joint_fn` that declares it.
 
 * `joint_inclusion_prob()` and `sampling_cov()` are exact for
   `method = "brewer"` when two draws remain after the units with
@@ -54,6 +57,17 @@ Changes since 0.15.0, the previous CRAN release.
   on a pair of a six-unit frame. With three draws or more the method keeps
   the approximation, and the help says that it can then be far off without
   a warning when a `pik` is near 1.
+
+* `balanced_wor()` and `balanced_wr()` take `strata` as a character vector
+  or a factor, as well as positive integers. The labels only group the
+  units, unused factor levels are dropped, a missing value is an error,
+  and warnings and conditions name the strata as given. Integer codes
+  give the same draws as before.
+
+* `method_spec()` returns `replacement`, `"wor"` or `"wr"`, for every
+  method. Whether a unit can be selected more than once is then read from
+  one field, whatever the `type`: a balanced method has `"wor"` through
+  `balanced_wor()` and `"wr"` through `balanced_wr()`.
 
 * `method_spec()` returns two new declarations. `joint_probabilities` says
   how the joint quantities are computed (`"exact"`, `"approximate"`,
@@ -87,6 +101,14 @@ Changes since 0.15.0, the previous CRAN release.
   unit also carried a relative error of about `.Machine$double.eps / pik`,
   1.3e-8 for a unit at 1e-8. Pairs above 1e-3 move by rounding at most.
 
+* `joint_inclusion_prob()` for `method = "sampford"` keeps the chance that
+  a unit near 1 is left out. When as many units as the sample size were
+  within about 1e-12 of 1 and `sum(pik)` was exactly whole, each came out
+  with probability exactly 1 and `sampling_cov()` gave it a variance of 0,
+  where the design leaves it out with probability `1 - pik`. A frame whose
+  sum leaves a residue and whose large units are drawn in every sample
+  still has 1 on the diagonal, as the design realizes.
+
 * `joint_inclusion_prob()` with `sampled_only = TRUE` or `sample`, and
   `he_jip()` with `sample_idx`, agree with the full matrix at the pole of
   the high-entropy coefficients. The full matrix replaced a denominator
@@ -108,6 +130,11 @@ Changes since 0.15.0, the previous CRAN release.
   hit into a whole and a fractional part, and hits of `c(1, 1e-15)` are
   always drawn as `c(1, 0)`. The covariance of that constant had entries
   of 2.2e-15 and a variance of -1e-30.
+
+* The check that `sum(pik)` or `sum(hits)` is a whole number no longer
+  depends on the platform. It used `sum()`, which accumulates in a 64-bit
+  double on macOS arm64, where 100,000 values of 0.7 miss 70,000 by 1.3e-7
+  and the frame was refused. The sum is now compensated.
 
 * `equal_prob_wor()` and `equal_prob_wr()` refuse a size that rounds to 0
   for a fixed-size method. `n = 1e-9` is within the whole-number tolerance
@@ -310,6 +337,14 @@ Changes since 0.15.0, the previous CRAN release.
   never selected, and one with 2 + 5e-10 always received 2 hits.
 
 ## Other changes
+
+* The type of a balanced method without replacement is `"balanced_wor"`,
+  beside `"balanced_wr"` of `balanced_wr()`. `register_method()` documents
+  `type = "balanced_wor"`, and `method_spec()` reports it for `cube`,
+  `lpm2`, `scps` and registered methods. `type = "balanced"`, the former
+  name, is still accepted by `register_method()` and registers the same
+  type. Code that tests `method_spec()$type == "balanced"` must test
+  `"balanced_wor"`.
 
 * `joint_inclusion_prob()` returns, for the exact joints of `cps`,
   `sampford`, `systematic` and `brewer` with two draws, the first-order

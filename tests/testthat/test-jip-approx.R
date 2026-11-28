@@ -513,8 +513,10 @@ test_that("the pole fixture has a denominator inside the guard", {
   pik <- c(0.75, b, b, b)
   n <- sum(pik)
   den <- n - (2 * n - 1) / (n - 1) * pik + sum(pik^2) / (n - 1)
-  expect_lt(den[1], 0)
-  expect_gt(den[1], -1e-15)
+  # Its sign depends on how sum() accumulates: -6.7e-16 with an 80-bit
+  # long double, 0 with a 64-bit one (arm64)
+  expect_lt(abs(den[1]), 1e-15)
+  expect_lte(den[1], 0)
 })
 
 test_that("full and sampled high-entropy joints agree at the pole", {

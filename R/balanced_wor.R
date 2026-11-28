@@ -20,8 +20,10 @@
 #'   additional variables to balance on.
 #'   When `NULL`, only the sample size is balanced (equivalent to an
 #'   unbalanced fixed-size design).
-#' @param strata An optional integer vector (length N) of stratum
-#'   indicators (positive integers). Uses the stratified cube method
+#' @param strata An optional vector (length N) of stratum indicators:
+#'   positive integers, a character vector or a factor, without missing
+#'   values. Unused factor levels are dropped. Uses the stratified cube
+#'   method
 #'   (Chauvet & \enc{Tillé}{Tille}, 2006; Chauvet, 2009) to preserve within-stratum
 #'   sample sizes while balancing on `aux`. Requires `sum(pik)` within
 #'   each stratum to be close to an integer for exact sizes. If not, a
@@ -1470,11 +1472,19 @@ balanced_wor <- function(
   keep(aux_c[, cols, drop = FALSE], scaled[cols])
 }
 
+#' Validate `strata` and return its dense codes
+#'
+#' `strata` is a vector of positive whole numbers, a character vector or a
+#' factor. The codes run from 1 to the number of strata, so the C code
+#' allocates nothing for labels that are not used.
+#'
 #' @noRd
 .check_strata <- function(strata, N) {
-  if (!is.numeric(strata) || !is.null(dim(strata))) {
+  labelled <- is.factor(strata) || is.character(strata)
+  if ((!labelled && !is.numeric(strata)) || !is.null(dim(strata))) {
     .abort(
-      "'strata' must be a numeric vector of positive integers",
+      "'strata' must be a vector of positive integers, a character vector ",
+      "or a factor",
       call. = FALSE
     )
   }
@@ -1488,25 +1498,42 @@ balanced_wor <- function(
     .abort("there are missing values in 'strata'", call. = FALSE)
   }
   if (
-    any(!is.finite(strata)) ||
-      any(strata < 1) ||
-      any(strata != floor(strata)) ||
-      any(strata > .Machine$integer.max)
+    !labelled && (
+      any(!is.finite(strata)) ||
+        any(strata < 1) ||
+        any(strata != floor(strata)) ||
+        any(strata > .Machine$integer.max)
+    )
   ) {
     .abort("'strata' values must be positive integers", call. = FALSE)
   }
-  strata <- as.integer(strata)
-  # Remap to dense 1:H so the C code doesn't over-allocate for sparse labels
-  as.integer(factor(strata))
+  .strata_codes(strata)$codes
+}
+
+#' Dense codes and labels of a validated `strata`
+#'
+#' Numbers are coded in increasing order and a factor in the order of its
+#' levels, unused levels dropped. Character labels are coded in the order
+#' of a radix sort, which does not depend on the locale, so a seeded draw
+#' is the same on every platform.
+#'
+#' @return A list with `codes` (integer, 1 to the number of strata) and
+#'   `labels` (character, in code order, as the caller wrote them).
+#' @noRd
+.strata_codes <- function(strata) {
+  if (is.factor(strata)) {
+    f <- droplevels(strata)
+    return(list(codes = as.integer(f), labels = levels(f)))
+  }
+  values <- if (is.character(strata)) strata else as.integer(strata)
+  u <- sort(unique(values), method = "radix")
+  list(codes = match(values, u), labels = as.character(u))
 }
 
 #' Labels of the dense stratum codes, in code order
-#'
-#' Code h of `.check_strata()` is the h-th smallest value of `strata`.
-#'
 #' @noRd
 .strata_labels <- function(strata) {
-  as.character(sort(unique(as.integer(strata))))
+  .strata_codes(strata)$labels
 }
 
 #' Check per-stratum sums. Warns when one is not a whole number.
@@ -1525,15 +1552,15 @@ balanced_wor <- function(
 #'   strata are fixed whatever the others are.
 #' @noRd
 .check_stratum_sizes <- function(pik, strata, tol = NULL, what = "pik") {
-  strata <- as.integer(strata)
-  stratum_sums <- tapply(pik, strata, sum)
+  coded <- .strata_codes(strata)
+  stratum_sums <- tapply(pik, coded$codes, sum)
   if (is.null(tol)) {
-    counts <- tapply(pik, strata, length)
+    counts <- tapply(pik, coded$codes, length)
     tol <- pmax(1e-10, 64 * .Machine$double.eps * (counts + abs(stratum_sums)))
   }
   not_int <- abs(stratum_sums - round(stratum_sums)) > tol
   if (any(not_int)) {
-    bad <- names(stratum_sums)[not_int]
+    bad <- coded$labels[not_int]
     .warn(
       sprintf("per-stratum sum(%s) is not close to an integer for stratum ", what),
       paste(bad, collapse = ", "),

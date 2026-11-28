@@ -8,6 +8,7 @@ extern SEXP C_spread_neighbors(SEXP spread, SEXP sample, SEXP k);
 extern SEXP C_up_brewer(SEXP pik);
 extern SEXP C_up_sampford(SEXP pik);
 extern SEXP C_inclusion_prob(SEXP a, SEXP n);
+extern SEXP C_sum_compensated(SEXP x);
 extern SEXP C_cps_single(SEXP pik);
 extern SEXP C_cps_design(SEXP pik);
 extern SEXP C_cps_draw_batch(SEXP design, SEXP n_samples);
@@ -47,6 +48,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"C_up_brewer",               (DL_FUNC) &C_up_brewer,               1},
     {"C_up_sampford",             (DL_FUNC) &C_up_sampford,             1},
     {"C_inclusion_prob",          (DL_FUNC) &C_inclusion_prob,          2},
+    {"C_sum_compensated",         (DL_FUNC) &C_sum_compensated,         1},
     {"C_cps_single",              (DL_FUNC) &C_cps_single,              1},
     {"C_cps_design",              (DL_FUNC) &C_cps_design,              1},
     {"C_cps_draw_batch",          (DL_FUNC) &C_cps_draw_batch,          2},

@@ -100,3 +100,75 @@ test_that("the weighted covariance of a rare pair is a number", {
   E <- sampford_law_joint(f$pik, f$n)
   expect_equal(v[1, 2], 1 - E[1, 1] * E[2, 2] / E[1, 2], tolerance = 1e-9)
 })
+
+## Units near 1 when as many of them as the sample size
+##
+## A sample s of size m has weight prod(q) (m - sum(p)). The polynomials
+## carried sum(p), and m E - G then kept only the samples of the units
+## near 1 when m units are within about 1e-12 of 1: the others fell below
+## the last bit of m E. Those units came out with probability exactly 1,
+## where the law leaves each out with probability 9.1e-13, and their
+## variance was 0. The polynomials now carry sum(1 - p), which is
+## m - sum(p) for a sample of size m and sums positive terms.
+
+# Rung 2 oracle: the chance that each unit is left out, and that each pair
+# is, enumerated in log space so that weights 1e36 apart keep their digits
+sampford_law_out <- function(pik, n) {
+  N <- length(pik)
+  S <- utils::combn(N, n)
+  lw <- apply(S, 2, function(s) {
+    sum(log(pik[s]) - log1p(-pik[s])) + log(n - sum(pik[s]))
+  })
+  w <- exp(lw - max(lw))
+  w <- w / sum(w)
+  out <- vapply(seq_len(ncol(S)), function(j) !(seq_len(N) %in% S[, j]),
+                logical(N)) * 1
+  out %*% (w * t(out))
+}
+
+near_one_frames <- list(
+  direct = c(rep(1 - 2^-40, 3), rep(2^-40, 3), 1e-300),
+  complement = c(rep(1 - 2^-40, 5), rep(2^-40, 3), 2^-39)
+)
+
+test_that("the oracle of exclusions reproduces a closed form", {
+  # Simple random sampling of 2 from 5: 3/5 left out, 3/10 for a pair
+  O <- sampford_law_out(rep(0.4, 5), 2L)
+  expect_equal(diag(O), rep(0.6, 5), tolerance = 1e-14)
+  expect_equal(O[1, 2], 0.3, tolerance = 1e-14)
+})
+
+test_that("units near 1 keep the chance of being left out", {
+  seen <- character(0)
+  for (nm in names(near_one_frames)) {
+    pik <- near_one_frames[[nm]]
+    n <- as.integer(round(sum(pik)))
+    expect_identical(sum(pik), as.double(n))
+    expect_identical(nm == "complement", n > length(pik) - n)
+    O <- sampford_law_out(pik, n)
+    J <- joint_inclusion_prob(pik, method = "sampford")
+    big <- which(pik > 0.5)
+    expect_false(any(pik < 1 & diag(J) == 1))
+    # As ratios, to the last bit of a probability next to 1
+    expect_lt(max(abs((1 - diag(J)[big]) / diag(O)[big] - 1)), 1e-3)
+    # Both of two such units left out: 1 - pi_i - pi_j + pi_ij
+    both <- 1 - outer(diag(J), diag(J), "+") + J
+    expect_lt(max(abs(both[big, big][upper.tri(both[big, big])])), 1e-15)
+    set.seed(1)
+    V <- sampling_cov(unequal_prob_wor(pik, method = "sampford"))
+    truth <- diag(O)[big] * (1 - diag(O)[big])
+    expect_lt(max(abs(diag(V)[big] / truth - 1)), 1e-3)
+    seen <- c(seen, nm)
+  }
+  expect_setequal(seen, c("direct", "complement"))
+})
+
+test_that("a frame whose sum leaves a residue keeps its realized 1", {
+  # sum(pik) is 3 - 3e-12: the three large units are drawn in every sample
+  # of the law (left out with chance 1.3e-100), so the diagonal is 1
+  pik <- c(rep(1 - 1e-12, 3), rep(1e-100, 4))
+  O <- sampford_law_out(pik, 3L)
+  expect_lt(max(diag(O)[1:3]), 1e-90)
+  J <- joint_inclusion_prob(pik, method = "sampford")
+  expect_identical(unname(diag(J)[1:3]), rep(1, 3))
+})

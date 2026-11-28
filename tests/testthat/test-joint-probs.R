@@ -226,7 +226,7 @@ test_that("joint_expected_hits.chromy returns valid matrix", {
   x <- c(10, 20, 15, 25, 30)
   hits <- expected_hits(x, n = 3)
   s <- unequal_prob_wr(hits, method = "chromy")
-  joint <- joint_expected_hits(s, nsim = 5000)
+  joint <- joint_expected_hits(s)
 
   expect_equal(dim(joint), c(5, 5))
   expect_equal(joint, t(joint))

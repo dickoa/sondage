@@ -89,10 +89,10 @@ test_that("balanced_wr() arguments line up with balanced_wor()", {
                                "cube")$method, "cube")
 })
 
-## Arguments a joint does not read
+## An argument a method does not read is refused
 ##
-## eps given to an exact method is refused, but not for Brewer, and nsim
-## is accepted by every built-in with-replacement method.
+## eps given to an exact method is refused. nsim was accepted by every
+## built-in with-replacement method, none of which simulates.
 
 test_that("eps stays accepted for Brewer whatever the draws left", {
   # The joint is exact with two draws left and does not read eps, but the
@@ -104,21 +104,55 @@ test_that("eps stays accepted for Brewer whatever the draws left", {
   }
 })
 
-test_that("nsim is validated and has no effect on a built-in method", {
-  # No built-in joint is simulated. A refusal was tried and withdrawn:
-  # samplyr passes nsim with every method, as callers written for the
-  # simulated Chromy joint do
+test_that("nsim is refused where no joint_fn reads it", {
   hits <- c(0.5, 0.75, 0.75)
   seen <- character(0)
   for (method in c("chromy", "multinomial", "systematic_mr")) {
     s <- unequal_prob_wr(hits, method = method)
-    J <- joint_expected_hits(s)
-    expect_identical(joint_expected_hits(s, nsim = 100L), J)
-    expect_identical(joint_expected_hits(hits, method = method, nsim = 100L),
-                     joint_expected_hits(hits, method = method))
-    expect_identical(sampling_cov(s, nsim = 100L), sampling_cov(s))
+    expect_error(joint_expected_hits(s, nsim = 100L),
+                 "'nsim' has no effect", class = "sondage_error")
+    expect_error(joint_expected_hits(s, sampled_only = TRUE, nsim = 100L),
+                 "'nsim' has no effect")
+    expect_error(joint_expected_hits(hits, method = method, nsim = 100L),
+                 "'nsim' has no effect")
+    expect_error(sampling_cov(s, nsim = 100L), "'nsim' has no effect")
+    expect_no_error(joint_expected_hits(s))
+    # An invalid nsim is reported as such first
     expect_error(joint_expected_hits(s, nsim = 0), "positive integer")
     seen <- c(seen, method)
   }
+  s <- equal_prob_wr(5, 2)
+  expect_error(joint_expected_hits(s, nsim = 100L), "'nsim' has no effect")
   expect_setequal(seen, c("chromy", "multinomial", "systematic_mr"))
+
+  # A registered joint_fn receives nsim when it declares it, and the
+  # argument is refused when it does not
+  got <- new.env()
+  # The multinomial moments, which pass the checks on a registered joint
+  moments <- function(hits, sample_idx) {
+    n <- sum(hits)
+    p <- hits / n
+    J <- n * (n - 1) * outer(p, p)
+    diag(J) <- n * p * (1 - p) + (n * p)^2
+    if (is.null(sample_idx)) J else J[sample_idx, sample_idx, drop = FALSE]
+  }
+  jf <- function(hits, sample_idx = NULL, nsim = 10000L) {
+    got$nsim <- nsim
+    moments(hits, sample_idx)
+  }
+  register_method("ic_wr_nsim", "wr",
+                  sample_fn = function(hits, n, ...) 1L,
+                  joint_fn = jf)
+  on.exit(unregister_method("ic_wr_nsim"), add = TRUE)
+  joint_expected_hits(hits, method = "ic_wr_nsim", nsim = 12L)
+  expect_identical(got$nsim, 12L)
+  register_method("ic_wr_plain", "wr",
+                  sample_fn = function(hits, n, ...) 1L,
+                  joint_fn = function(hits, sample_idx = NULL) {
+                    moments(hits, sample_idx)
+                  })
+  on.exit(unregister_method("ic_wr_plain"), add = TRUE)
+  expect_error(joint_expected_hits(hits, method = "ic_wr_plain", nsim = 12L),
+               "whose joint_fn takes no 'nsim'")
+  expect_no_error(joint_expected_hits(hits, method = "ic_wr_plain"))
 })

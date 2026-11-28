@@ -74,7 +74,7 @@ test_that("joint_expected_hits.chromy returns matrix of correct size", {
   x <- c(10, 20, 30)
   hits <- expected_hits(x, n = 2)
   s <- unequal_prob_wr(hits, method = "chromy")
-  pikl <- joint_expected_hits(s, nsim = 1000)
+  pikl <- joint_expected_hits(s)
   expect_true(is.matrix(pikl))
   expect_equal(dim(pikl), c(3, 3))
   expect_equal(pikl, t(pikl), tolerance = 0.05)
@@ -94,11 +94,13 @@ test_that("joint_expected_hits.chromy rejects Inf nsim", {
   expect_error(joint_expected_hits(s, nsim = Inf), "finite")
 })
 
-test_that("joint_expected_hits.chromy accepts integer-like nsim", {
+test_that("joint_expected_hits.chromy refuses a valid nsim it does not read", {
+  # The joint is exact since 0.16.0; an integer-like nsim passed its
+  # validation and was then ignored
   x <- c(10, 20, 30)
   hits <- expected_hits(x, n = 2)
   s <- unequal_prob_wr(hits, method = "chromy")
-  expect_no_error(joint_expected_hits(s, nsim = 100.0))
+  expect_error(joint_expected_hits(s, nsim = 100.0), "'nsim' has no effect")
 })
 
 test_that("joint_expected_hits.multinomial returns correct values", {
@@ -160,10 +162,7 @@ test_that("sampling_cov works for all WOR design types", {
 test_that("sampling_cov works for WR designs", {
   x <- c(10, 20, 30)
   hits <- expected_hits(x, n = 2)
-  expect_no_error(sampling_cov(
-    unequal_prob_wr(hits, method = "chromy"),
-    nsim = 500
-  ))
+  expect_no_error(sampling_cov(unequal_prob_wr(hits, method = "chromy")))
   expect_no_error(sampling_cov(unequal_prob_wr(hits, method = "multinomial")))
   expect_no_error(sampling_cov(equal_prob_wr(10, 3)))
 })
@@ -224,8 +223,8 @@ test_that("sampled_only returns correct dims for Chromy", {
   x <- c(10, 20, 30, 40, 50)
   hits <- expected_hits(x, n = 3)
   s <- unequal_prob_wr(hits, method = "chromy")
-  full <- joint_expected_hits(s, nsim = 5000)
-  sub <- joint_expected_hits(s, sampled_only = TRUE, nsim = 5000)
+  full <- joint_expected_hits(s)
+  sub <- joint_expected_hits(s, sampled_only = TRUE)
 
   idx <- which(s$hits > 0)
   expect_equal(dim(sub), c(length(idx), length(idx)))
@@ -242,10 +241,10 @@ test_that("sampled_only chromy matches full[s,s] with same seed", {
   idx <- which(s$hits > 0)
 
   set.seed(123)
-  full <- joint_expected_hits(s, nsim = 5000)
+  full <- joint_expected_hits(s)
 
   set.seed(123)
-  sub <- joint_expected_hits(s, sampled_only = TRUE, nsim = 5000)
+  sub <- joint_expected_hits(s, sampled_only = TRUE)
 
   expect_equal(dim(sub), c(length(idx), length(idx)))
   expect_equal(unname(sub), unname(full[idx, idx, drop = FALSE]))
@@ -291,7 +290,7 @@ test_that("sampled_only chromy at larger N produces valid submatrix", {
   hits <- expected_hits(x, n = n)
   s <- unequal_prob_wr(hits, method = "chromy")
 
-  sub <- joint_expected_hits(s, sampled_only = TRUE, nsim = 5000)
+  sub <- joint_expected_hits(s, sampled_only = TRUE)
 
   idx <- which(s$hits > 0)
   expect_equal(dim(sub), c(length(idx), length(idx)))
@@ -306,9 +305,9 @@ test_that("sampled_only sampling_cov.wr end-to-end for chromy", {
   s <- unequal_prob_wr(hits, method = "chromy")
 
   set.seed(123)
-  full_cov <- sampling_cov(s, nsim = 5000)
+  full_cov <- sampling_cov(s)
   set.seed(123)
-  sub_cov <- sampling_cov(s, sampled_only = TRUE, nsim = 5000)
+  sub_cov <- sampling_cov(s, sampled_only = TRUE)
 
   idx <- which(s$hits > 0)
   expect_equal(dim(sub_cov), c(length(idx), length(idx)))
@@ -334,11 +333,11 @@ test_that("joint queries consistently preserve named population units", {
   selected_wr <- names(hits)[which(s_wr$hits > 0)]
 
   expect_identical(
-    dimnames(joint_expected_hits(s_wr, nsim = 20)),
+    dimnames(joint_expected_hits(s_wr)),
     list(names(hits), names(hits))
   )
   expect_identical(
-    dimnames(joint_expected_hits(s_wr, sampled_only = TRUE, nsim = 20)),
+    dimnames(joint_expected_hits(s_wr, sampled_only = TRUE)),
     list(selected_wr, selected_wr)
   )
 })
@@ -358,9 +357,9 @@ test_that("sampled_only supports N > 10K for Chromy", {
   hits <- c(rep(1, 30), rep(0, N - 30))
   s <- unequal_prob_wr(hits, method = "chromy")
 
-  expect_error(joint_expected_hits(s, nsim = 200), "sampled_only = TRUE")
+  expect_error(joint_expected_hits(s), "sampled_only = TRUE")
   sub <- expect_no_error(
-    joint_expected_hits(s, sampled_only = TRUE, nsim = 200)
+    joint_expected_hits(s, sampled_only = TRUE)
   )
 
   idx <- which(s$hits > 0)

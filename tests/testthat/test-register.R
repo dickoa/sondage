@@ -1206,7 +1206,7 @@ test_that("registered methods are rejected by the wrong dispatcher", {
   )
   expect_error(
     unequal_prob_wor(pik, method = "gate_bal"),
-    "registered as type 'balanced'; use balanced_wor"
+    "registered as type 'balanced_wor'; use balanced_wor"
   )
   expect_error(
     unequal_prob_wr(c(1, 1, 2), method = "gate_wor"),
@@ -1229,7 +1229,7 @@ test_that("method_spec returns correct metadata for registered balanced method",
   )
 
   spec <- method_spec("toy_bal")
-  expect_equal(spec$type, "balanced")
+  expect_equal(spec$type, "balanced_wor")
   expect_true(spec$fixed_size)
   expect_false(spec$supports_prn)
   expect_true(spec$supports_aux)
@@ -1248,7 +1248,7 @@ test_that("method_spec reports supports_spread for spread-capable method", {
   )
 
   spec <- method_spec("toy_spat")
-  expect_equal(spec$type, "balanced")
+  expect_equal(spec$type, "balanced_wor")
   expect_false(spec$supports_aux)
   expect_false(spec$supports_strata)
   expect_true(spec$supports_spread)
@@ -1516,7 +1516,7 @@ test_that("irrelevant positional capability values are rejected", {
       "irrelevant_positional", "wor", toy_wor_sample, NULL, TRUE,
       "pps_brewer", TRUE, TRUE, FALSE, FALSE
     ),
-    "'supports_aux' only applies to type = \"balanced\""
+    "'supports_aux' only applies to type = \"balanced_wor\""
   )
   expect_false(is_registered_method("irrelevant_positional"))
 })
@@ -2003,4 +2003,62 @@ test_that("a rejected sample that is not an indicator gets no hint", {
   expect_identical(.indicator_hint(c(0L, 2L, 1L, 0L), 4L), "")
   expect_identical(.indicator_hint(c(NA, 1, 0, 1), 4L), "")
   expect_identical(.indicator_hint(c("1", "0", "1", "0"), 4L), "")
+})
+
+## The type of a balanced method without replacement
+##
+## "balanced_wor" names it, beside "balanced_wr" of balanced_wr().
+## "balanced" is its former name: still accepted at registration, and
+## never reported.
+
+test_that("type \"balanced\" registers a \"balanced_wor\" method", {
+  fn <- function(pik, n = NULL, aux = NULL, ...) {
+    sample.int(length(pik), round(sum(pik)))
+  }
+  seen <- character(0)
+  for (type in c("balanced_wor", "balanced")) {
+    name <- paste0("alias_", type)
+    # The former name is an alias, not an abbreviation: no warning
+    expect_no_warning(
+      register_method(name, type = type, sample_fn = fn, joint_fn = he_jip)
+    )
+    spec <- method_spec(name)
+    expect_identical(spec$type, "balanced_wor")
+    expect_identical(spec$dispatcher, "balanced_wor")
+    expect_identical(spec$replacement, "wor")
+    expect_true(spec$supports_aux)
+    pik <- c(0.5, 0.5, 0.5, 0.5)
+    set.seed(1)
+    s <- balanced_wor(pik, aux = cbind(1:4), method = name)
+    expect_s3_class(s, c("balanced", "unequal_prob", "wor"), exact = FALSE)
+    expect_identical(dim(joint_inclusion_prob(s)), c(4L, 4L))
+    expect_error(unequal_prob_wor(pik, method = name),
+                 "registered as type 'balanced_wor'; use balanced_wor")
+    unregister_method(name)
+    seen <- c(seen, type)
+  }
+  expect_setequal(seen, c("balanced_wor", "balanced"))
+})
+
+test_that("no method reports the former type name", {
+  types <- character(0)
+  for (d in names(sondage:::.dispatcher_specs)) {
+    for (m in names(sondage:::.dispatcher_specs[[d]])) {
+      types <- c(types, method_spec(m, dispatcher = d)$type)
+    }
+  }
+  expect_setequal(types, c("wor", "wr", "balanced_wor", "balanced_wr"))
+  # Balanced with replacement stays closed to registration
+  expect_error(
+    register_method("alias_bwr", type = "balanced_wr",
+                    sample_fn = function(hits, n, ...) 1L),
+    "'type' must be"
+  )
+  # A true abbreviation still warns
+  expect_warning(
+    register_method("alias_abbr", type = "bal",
+                    sample_fn = function(pik, n = NULL, aux = NULL, ...) 1L),
+    class = "sondage_warning_partial_match"
+  )
+  unregister_method("alias_abbr")
 })

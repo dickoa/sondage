@@ -17,8 +17,9 @@
 #' @param name A unique method name (character string). Must not
 #'   collide with a built-in method name.
 #' @param type `"wor"` (without replacement), `"wr"` (with
-#'   replacement), or `"balanced"` (balanced without replacement,
-#'   dispatched through [balanced_wor()]).
+#'   replacement), or `"balanced_wor"` (balanced without replacement,
+#'   dispatched through [balanced_wor()]). `"balanced"`, the former name
+#'   of `"balanced_wor"`, is still accepted and registers the same type.
 #' @param sample_fn A function that draws a sample. See **Contracts**
 #'   below.
 #' @param joint_fn An optional function that computes joint inclusion
@@ -39,21 +40,21 @@
 #'   numbers for sample coordination? `TRUE` or `FALSE`, for every
 #'   method type. `NULL` (the default) resolves to `FALSE`.
 #' @param supports_aux Does this method use auxiliary balancing
-#'   variables? Set to `TRUE` or `FALSE` for `type = "balanced"`.
+#'   variables? Set to `TRUE` or `FALSE` for `type = "balanced_wor"`.
 #'   `NULL` (the default) resolves to `TRUE` for balanced methods and
 #'   `FALSE` otherwise. Set it to `FALSE` for spread-only (spatially
 #'   balanced) methods such as the local pivotal method, so that passing
 #'   `aux` to [balanced_wor()] is an error instead of being silently
 #'   ignored. Leave `NULL` for `"wor"` and `"wr"` methods.
 #' @param supports_strata Does this method support stratified balanced
-#'   sampling? Set to `TRUE` or `FALSE` for `type = "balanced"`.
+#'   sampling? Set to `TRUE` or `FALSE` for `type = "balanced_wor"`.
 #'   `NULL` (the default) resolves to `FALSE`. When `FALSE`, passing
 #'   `strata` to [balanced_wor()] with this method is an error, and
 #'   `sample_fn` does not need a `strata` argument. Leave `NULL` for
 #'   `"wor"` and `"wr"` methods.
 #' @param supports_spread Does this method support spatial spreading
 #'   (well-spread / spatially balanced sampling)? Set to `TRUE` or
-#'   `FALSE` for `type = "balanced"`. `NULL` (the default) resolves to
+#'   `FALSE` for `type = "balanced_wor"`. `NULL` (the default) resolves to
 #'   `FALSE`. When `FALSE`, passing `spread` to [balanced_wor()] with
 #'   this method is an error, and `sample_fn` does not need a `spread`
 #'   argument. When `TRUE`, the method may use `spread` but is still called
@@ -63,7 +64,7 @@
 #'   probability taxonomy, for downstream packages that weight or
 #'   record per-unit selection probabilities:
 #'   - `"exact"`: the true first-order inclusion probabilities
-#'     (types `"wor"` and `"balanced"`) or expected hits (type
+#'     (types `"wor"` and `"balanced_wor"`) or expected hits (type
 #'     `"wr"`) equal the `pik` or `hits` vector passed to `sample_fn`,
 #'     as for Sampford or the cube method.
 #'   - `"approximate"`: `pik` or `hits` is the method's first-order target,
@@ -95,7 +96,7 @@
 #'   author that sondage cannot verify. The package vignette shows
 #'   how to check a first-order contract by simulation.
 #' @param joint_probabilities How `joint_fn` computes the joint inclusion
-#'   probabilities (types `"wor"` and `"balanced"`) or joint expected hits
+#'   probabilities (types `"wor"` and `"balanced_wor"`) or joint expected hits
 #'   (type `"wr"`): `"exact"`, `"approximate"` (a documented approximation,
 #'   such as the high-entropy one of [he_jip()]), or `"simulated"` (Monte
 #'   Carlo, so the values carry simulation error). `"none"` declares that
@@ -154,7 +155,7 @@
 #'     before constructing the sample object.}
 #' }
 #'
-#' **`sample_fn(pik, n = NULL, aux = NULL, ...)`** (type `"balanced"`)
+#' **`sample_fn(pik, n = NULL, aux = NULL, ...)`** (type `"balanced_wor"`)
 #' \describe{
 #'   \item{`pik`}{Inclusion probabilities, numeric vector of length N.}
 #'   \item{`n`}{Target sample size (integer when `fixed_size`,
@@ -188,7 +189,7 @@
 #' }
 #'
 #' **`joint_fn(pik, sample_idx = NULL, ...)`** (optional, types `"wor"`
-#' and `"balanced"`)
+#' and `"balanced_wor"`)
 #' \describe{
 #'   \item{`pik`}{Inclusion probabilities, numeric vector of length N.}
 #'   \item{`eps`}{If the function explicitly declares an `eps` formal,
@@ -251,11 +252,11 @@
 #'     `fixed_size = TRUE`.}
 #'   \item{`"balanced"`}{Balanced on auxiliary totals, as for the cube
 #'     method, so a residual variance form for balanced sampling applies.
-#'     Requires `type = "balanced"`, `fixed_size = TRUE`, and
+#'     Requires `type = "balanced_wor"`, `fixed_size = TRUE`, and
 #'     `supports_aux = TRUE`.}
 #'   \item{`"spatial"`}{Spread over a space, as for the local pivotal
 #'     method or spatially correlated Poisson sampling, so a local-mean
-#'     variance form applies. Requires `type = "balanced"` and
+#'     variance form applies. Requires `type = "balanced_wor"` and
 #'     `supports_spread = TRUE`.}
 #'   \item{`"unsupported"`}{No linearization treatment is valid.
 #'     Consumers should refuse to linearize and point to replicate
@@ -266,7 +267,7 @@
 #' Each type allows only the families that can describe it. Type
 #' `"wor"` allows `"srs"`, `"pps_brewer"`, `"poisson"`, `"systematic"`,
 #' and `"unsupported"`. Type `"wr"` allows `"wr"`, `"pmr"`, and
-#' `"unsupported"`. Type `"balanced"` allows `"pps_brewer"`, `"balanced"`,
+#' `"unsupported"`. Type `"balanced_wor"` allows `"pps_brewer"`, `"balanced"`,
 #' `"spatial"`, and `"unsupported"`, since balancing constraints couple
 #' selections across units and `"poisson"` can never hold for them.
 #'
@@ -303,7 +304,7 @@
 #' my_balanced <- function(pik, n = NULL, aux = NULL, ...) {
 #'   sample.int(length(pik), size = n, prob = pik)
 #' }
-#' register_method("toy_bal", type = "balanced", sample_fn = my_balanced)
+#' register_method("toy_bal", type = "balanced_wor", sample_fn = my_balanced)
 #' s <- balanced_wor(c(0.3, 0.3, 0.4), method = "toy_bal")
 #' s$method
 #'
@@ -314,7 +315,7 @@
 #' @export
 register_method <- function(
   name,
-  type = c("wor", "wr", "balanced"),
+  type = c("wor", "wr", "balanced_wor"),
   sample_fn,
   joint_fn = NULL,
   fixed_size = TRUE,
@@ -328,7 +329,11 @@ register_method <- function(
   joint_zeros = NULL
 ) {
   name <- .check_method_name(name)
-  type <- .match_choice(type, c("wor", "wr", "balanced"), "type")
+  # "balanced" is the former name of "balanced_wor", still accepted
+  if (identical(type, "balanced")) {
+    type <- "balanced_wor"
+  }
+  type <- .match_choice(type, c("wor", "wr", "balanced_wor"), "type")
   if (!is.function(sample_fn)) {
     .abort("'sample_fn' must be a function", call. = FALSE)
   }
@@ -391,22 +396,22 @@ register_method <- function(
       call. = FALSE
     )
   }
-  if (type != "balanced") {
+  if (type != "balanced_wor") {
     if (!is.null(supports_aux)) {
       .abort(
-        "'supports_aux' only applies to type = \"balanced\"",
+        "'supports_aux' only applies to type = \"balanced_wor\"",
         call. = FALSE
       )
     }
     if (!is.null(supports_strata)) {
       .abort(
-        "'supports_strata' only applies to type = \"balanced\"",
+        "'supports_strata' only applies to type = \"balanced_wor\"",
         call. = FALSE
       )
     }
     if (!is.null(supports_spread)) {
       .abort(
-        "'supports_spread' only applies to type = \"balanced\"",
+        "'supports_spread' only applies to type = \"balanced_wor\"",
         call. = FALSE
       )
     }
@@ -430,7 +435,7 @@ register_method <- function(
     supports_prn <- FALSE
   }
   if (is.null(supports_aux)) {
-    supports_aux <- type == "balanced"
+    supports_aux <- type == "balanced_wor"
   }
   if (is.null(supports_strata)) {
     supports_strata <- FALSE
@@ -527,7 +532,7 @@ register_method <- function(
   # The dispatchers pass these by name; the marginals need an argument
   # of their own
   marginals <- if (type == "wr") "expected hits" else "inclusion probabilities"
-  sample_args <- if (type == "balanced") {
+  sample_args <- if (type == "balanced_wor") {
     c("n", "aux",
       if (supports_strata) "strata",
       if (supports_spread) "spread",
@@ -567,7 +572,7 @@ register_method <- function(
 .type_families <- list(
   wor = c("srs", "pps_brewer", "poisson", "systematic", "unsupported"),
   wr = c("wr", "pmr", "unsupported"),
-  balanced = c("pps_brewer", "balanced", "spatial", "unsupported")
+  balanced_wor = c("pps_brewer", "balanced", "spatial", "unsupported")
 )
 
 # "a", "b" or "c"
@@ -659,7 +664,7 @@ unregister_method <- function(name) {
       reg$type,
       wor = "unequal_prob_wor()",
       wr = "unequal_prob_wr()",
-      balanced = "balanced_wor()"
+      balanced_wor = "balanced_wor()"
     )
     .abort(
       sprintf(
@@ -1058,7 +1063,7 @@ unregister_method <- function(name) {
   dots = list()
 ) {
   reg <- .method_registry[[method]]
-  .check_registered_type(reg, "balanced")
+  .check_registered_type(reg, "balanced_wor")
   nrep <- .check_nrep_prn(
     nrep, prn, method, supports_prn = reg$supports_prn
   )
@@ -1231,7 +1236,7 @@ unregister_method <- function(name) {
   } else if (identical(quantity, "joint_expected_hits")) {
     "wr"
   } else {
-    c("wor", "balanced")
+    c("wor", "balanced_wor")
   }
   if (!reg$type %in% wanted) {
     .abort(

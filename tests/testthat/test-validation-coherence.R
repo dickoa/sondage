@@ -101,11 +101,12 @@ test_that("strata must be a positive integer-valued numeric vector", {
   )
   expect_error(
     balanced_wor(pik, strata = matrix(c(1, 1, 2, 2), ncol = 1)),
-    "numeric vector"
+    "a vector of positive integers, a character vector or a factor"
   )
-  expect_error(
+  # A factor is accepted since 0.16.0 (see test-balanced-strata-labels.R)
+  expect_s3_class(
     balanced_wor(pik, strata = factor(c(1, 1, 2, 2))),
-    "numeric vector"
+    "balanced"
   )
   expect_s3_class(
     balanced_wor(pik, strata = c(10, 10, 42, 42)),
@@ -295,4 +296,29 @@ test_that("hits whose sum overflows are refused with the input class", {
   # The size measure itself may be that large
   expect_identical(expected_hits(big, 2), c(1, 1))
   expect_identical(inclusion_prob(big, 1), c(0.5, 0.5))
+})
+
+## The whole-number check does not depend on the platform's sum()
+##
+## sum() accumulates in long double, which is a 64-bit double on arm64.
+## There a running sum of 100,000 values of 0.7 misses 70,000 by 1.3e-7,
+## far above the tolerance of the check, and the frame was refused on
+## that platform only.
+
+test_that("a long frame of inexact values passes the whole-number check", {
+  x <- rep(0.7, 1e5)
+  # The plain double running sum, as sum() gives it on arm64
+  plain <- Reduce(`+`, x)
+  tol <- 64 * .Machine$double.eps * (length(x) + 70000)
+  expect_gt(abs(plain - 70000), tol)
+  expect_identical(sondage:::.check_whole_sum(x, "pik"), 70000L)
+  expect_identical(sondage:::.check_whole_sum(x, "hits"), 70000L)
+  expect_identical(.Call(sondage:::C_sum_compensated, x), 70000)
+  # Closed forms: exact sums, signs, and an overflow
+  expect_identical(.Call(sondage:::C_sum_compensated, c(1, 1e100, 1, -1e100)), 2)
+  expect_identical(.Call(sondage:::C_sum_compensated, numeric(0)), 0)
+  expect_identical(.Call(sondage:::C_sum_compensated, c(1e308, 1e308)), Inf)
+  # A sum that is really off is still refused
+  expect_error(sondage:::.check_whole_sum(c(x, 1e-6), "pik"),
+               class = "sondage_error_invalid_pik")
 })

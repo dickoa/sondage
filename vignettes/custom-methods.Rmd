@@ -30,7 +30,7 @@ A single call to `register_method()` adds a new method:
 library(sondage)
 register_method(
   name,                        # unique method name (character)
-  type = "wor",                # "wor", "wr", or "balanced"
+  type = "wor",                # "wor", "wr", or "balanced_wor"
   sample_fn,                   # function(pik/hits, n, ...) -> integer indices
   joint_fn = NULL,             # function(pik/hits, sample_idx, ...) -> matrix
   fixed_size = TRUE,           # required for with-replacement methods
@@ -56,7 +56,7 @@ The dispatcher validates that sample indices are finite integers in range and ob
 
 Capability flags describe what the method can do, and the dispatchers enforce them. `NULL` means unspecified: it resolves to `FALSE`, except that `supports_aux` resolves to `TRUE` for a balanced method. Any method may set `supports_prn`. Only balanced methods may set `supports_aux`, `supports_strata`, and `supports_spread`, and supplying one of these for a WOR or WR method is an error, even when its value is `FALSE`.
 
-A method that sets `supports_prn = TRUE` receives a validated `prn` vector for sample coordination. Otherwise supplying `prn` is an error. A `"balanced"` method only receives a `strata` argument when registered with `supports_strata = TRUE`, a `spread` argument (spatial coordinates) when registered with `supports_spread = TRUE`, and a `prn` argument when registered with `supports_prn = TRUE` and the caller supplies one. Declare each of them with a `NULL` default. Spread-only methods that never look at balancing variables should declare `supports_aux = FALSE`. In every case, passing a design input to a method without the matching capability is an error, because silently dropping `prn`, `aux`, `strata`, or `spread` would change the requested design. The simplest balanced registration therefore needs nothing beyond `aux`. The cube method's `bounds` interface is currently built-in only, registered balanced methods cannot opt into `bounds`.
+A method that sets `supports_prn = TRUE` receives a validated `prn` vector for sample coordination. Otherwise supplying `prn` is an error. A `"balanced_wor"` method only receives a `strata` argument when registered with `supports_strata = TRUE`, a `spread` argument (spatial coordinates) when registered with `supports_spread = TRUE`, and a `prn` argument when registered with `supports_prn = TRUE` and the caller supplies one. Declare each of them with a `NULL` default. Spread-only methods that never look at balancing variables should declare `supports_aux = FALSE`. In every case, passing a design input to a method without the matching capability is an error, because silently dropping `prn`, `aux`, `strata`, or `spread` would change the requested design. The simplest balanced registration therefore needs nothing beyond `aux`. The cube method's `bounds` interface is currently built-in only, registered balanced methods cannot opt into `bounds`.
 
 `variance_family` declares the class of the design, which decides how design-based variance may be estimated for samples drawn with the method. The values are `"srs"`, `"pps_brewer"`, `"poisson"`, `"wr"`, `"systematic"`, `"balanced"` (balanced on auxiliary totals, as the cube method is), `"spatial"` (spread over a space, as the local pivotal method is), `"pmr"` (minimum replacement, as Chromy's method is), and `"unsupported"`. `sondage` does not use it itself, but packages that export samples for variance estimation do. Without a declaration they must infer a treatment from `type` and `fixed_size`, and for a random-size WOR method no safe inference exists because a Poisson-type method (independent selections) and a correlated random-size scheme need different estimators. The declaration is an assertion the author is responsible for and `?register_method` lists the constraints between `variance_family`, `type`, and `fixed_size`, and Example 1 shows how to check a declaration by simulation. When in doubt, declare `"unsupported"` rather than guess.
 
@@ -273,7 +273,7 @@ unregister_method("custom_multinomial")
 
 ## Example 4: A custom balanced method
 
-Balanced methods register with `type = "balanced"` and dispatch
+Balanced methods register with `type = "balanced_wor"` and dispatch
 through `balanced_wor()`. The minimal contract only involves `aux`,
 so wrapping an aux-only algorithm is a one-liner. Here we wrap the
 cube implementation from the **sampling** package, whose landing
@@ -298,7 +298,7 @@ cube_lp_sample <- function(pik, n = NULL, aux = NULL, ...) {
 
 register_method(
   "cube_lp",
-  type                = "balanced",
+  type                = "balanced_wor",
   sample_fn           = cube_lp_sample,
   joint_fn            = he_jip,
   variance_family     = "balanced",
@@ -336,7 +336,7 @@ cube_lp_stratified <- function(pik, n = NULL, aux = NULL, strata = NULL, ...) {
 
 register_method(
   "cube_lp_str",
-  type                = "balanced",
+  type                = "balanced_wor",
   sample_fn           = cube_lp_stratified,
   joint_fn            = he_jip,
   variance_family     = "balanced",
@@ -428,7 +428,7 @@ lpm1_sample <- function(pik, n = NULL, aux = NULL, spread = NULL, ...) {
 
 register_method(
   "lpm1",
-  type             = "balanced",
+  type             = "balanced_wor",
   sample_fn        = lpm1_sample,
   variance_family  = "spatial",
   supports_aux     = FALSE,

@@ -223,10 +223,12 @@ test_that("one fractional place gives exact zeros, more gives none", {
 
 ## Arguments
 
-test_that("nsim does not change the exact matrix", {
+test_that("nsim is refused, since the exact matrix does not read it", {
   hits <- expected_hits(c(3, 1, 4, 1, 5, 9, 2, 6), 3)
   s <- unequal_prob_wr(hits, method = "chromy")
-  expect_identical(joint_expected_hits(s, nsim = 5L), joint_expected_hits(s))
+  # It was accepted and ignored, while an eps given to an exact method is
+  # refused
+  expect_error(joint_expected_hits(s, nsim = 5L), "'nsim' has no effect")
   # The draw stream is not used
   set.seed(1)
   joint_expected_hits(s)

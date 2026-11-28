@@ -37,7 +37,7 @@ to them, here or through \code{\link[=sampling_cov]{sampling_cov()}}.}
 \item{method}{For a numeric \code{x}, the without-replacement method whose
 joint inclusion probabilities are wanted: a method of
 \code{\link[=equal_prob_wor]{equal_prob_wor()}}, \code{\link[=unequal_prob_wor]{unequal_prob_wor()}} or \code{\link[=balanced_wor]{balanced_wor()}}, or a
-registered \code{"wor"} or \code{"balanced"} method. \code{"srs"} and \code{"bernoulli"}
+registered \code{"wor"} or \code{"balanced_wor"} method. \code{"srs"} and \code{"bernoulli"}
 need equal values in \code{x}.}
 
 \item{sample}{For a numeric \code{x}, the distinct units whose submatrix is

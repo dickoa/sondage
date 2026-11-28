@@ -206,7 +206,7 @@
   equal_prob_wr = "wr",
   unequal_prob_wor = "wor",
   unequal_prob_wr = "wr",
-  balanced_wor = "balanced",
+  balanced_wor = "balanced_wor",
   balanced_wr = "balanced_wr"
 )
 
@@ -268,8 +268,9 @@
 #'   `"srs"`, `"systematic"` and `"cube"`. Values must match exactly.
 #'
 #' @return A list with elements `dispatcher` (the sampling entry point),
-#'   `type` (`"wor"`, `"wr"`, `"balanced"`, or `"balanced_wr"` for
-#'   [balanced_wr()]), `fixed_size` (logical),
+#'   `type` (`"wor"`, `"wr"`, `"balanced_wor"` or `"balanced_wr"`), `replacement` (`"wor"` or `"wr"`, whether a unit
+#'   can be selected more than once, for every method whatever its
+#'   `type`), `fixed_size` (logical),
 #'   `variance_family` (one of `"srs"`, `"pps_brewer"`, `"poisson"`,
 #'   `"wr"`, `"systematic"`, `"balanced"`, `"spatial"`, `"pmr"`,
 #'   `"unsupported"`, or `NULL` for a registered method that did not
@@ -351,7 +352,7 @@ method_spec <- function(name, dispatcher = NULL) {
       reg$type,
       wor = "unequal_prob_wor",
       wr = "unequal_prob_wr",
-      balanced = "balanced_wor"
+      balanced_wor = "balanced_wor"
     )
     if (!is.null(dispatcher) && dispatcher != registered_dispatcher) {
       .abort(
@@ -367,6 +368,7 @@ method_spec <- function(name, dispatcher = NULL) {
     return(list(
       dispatcher = registered_dispatcher,
       type = reg$type,
+      replacement = sub("^.*_", "", registered_dispatcher),
       fixed_size = reg$fixed_size,
       # NULL when undeclared: list(x = NULL) keeps the element, so the
       # field is always present in the returned spec
@@ -420,6 +422,7 @@ method_spec <- function(name, dispatcher = NULL) {
   list(
     dispatcher = dispatcher,
     type = unname(.dispatcher_types[[dispatcher]]),
+    replacement = sub("^.*_", "", dispatcher),
     fixed_size = isTRUE(spec$fixed_size),
     variance_family = spec$variance_family,
     joint_probabilities = spec$joint_probabilities,

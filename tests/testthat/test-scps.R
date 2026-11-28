@@ -161,7 +161,7 @@ test_that("scps enforces its spread-only capability contract", {
 
 test_that("scps metadata and unsupported joint probabilities are explicit", {
   spec <- method_spec("scps")
-  expect_equal(spec$type, "balanced")
+  expect_equal(spec$type, "balanced_wor")
   expect_true(spec$fixed_size)
   # A spread design, which a local-mean variance form describes
   expect_equal(spec$variance_family, "spatial")

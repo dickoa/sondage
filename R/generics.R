@@ -416,6 +416,20 @@ joint_inclusion_prob <- function(x, ...) {
   isTRUE(.balanced_specs[[method]]$fixed_size)
 }
 
+#' Whether a WR method's joint expected hits read nsim
+#'
+#' Only a registered method whose joint_fn declares `nsim`. No built-in
+#' joint is simulated.
+#'
+#' @noRd
+.joint_uses_nsim <- function(method) {
+  if (!is_registered_method(method)) {
+    return(FALSE)
+  }
+  fn <- .method_registry[[method]]$joint_fn
+  !is.null(fn) && "nsim" %in% names(formals(fn))
+}
+
 #' Whether a WOR method's joint probabilities read eps
 #'
 #' The high-entropy methods do, and a registered method whose joint_fn
@@ -692,7 +706,7 @@ joint_inclusion_prob.wr <- function(x, ...) {
 #' @param method For a numeric `x`, the without-replacement method whose
 #'   joint inclusion probabilities are wanted: a method of
 #'   [equal_prob_wor()], [unequal_prob_wor()] or [balanced_wor()], or a
-#'   registered `"wor"` or `"balanced"` method. `"srs"` and `"bernoulli"`
+#'   registered `"wor"` or `"balanced_wor"` method. `"srs"` and `"bernoulli"`
 #'   need equal values in `x`.
 #' @param sample For a numeric `x`, the distinct units whose submatrix is
 #'   wanted, as indices into `x`, or `NULL` (the default) for the full
@@ -833,8 +847,9 @@ joint_expected_hits <- function(x, ...) UseMethod("joint_expected_hits")
 #'
 #' @param nsim Number of simulations, passed to the `joint_fn` of a
 #'   registered method that declares an `nsim` argument (default 10000).
-#'   No built-in method simulates its joint expected hits: an `nsim`
-#'   given to one is validated and has no effect.
+#'   No built-in method simulates its joint expected hits, so an `nsim`
+#'   given to one is an error, here or through [sampling_cov()], as it is
+#'   for a registered `joint_fn` that takes no `nsim`.
 #'
 #' @export
 joint_expected_hits.wr <- function(
@@ -864,13 +879,30 @@ joint_expected_hits.wr <- function(
 #' @noRd
 .wr_joint <- function(x, sampled_only = FALSE, nsim = NULL, ...) {
   sampled_only <- .check_flag(sampled_only, "sampled_only")
-  if (is.null(nsim)) {
+  nsim_given <- !is.null(nsim)
+  if (!nsim_given) {
     nsim <- 10000L
   }
   if (.check_number(nsim, "nsim", integer = TRUE) < 1L) {
     .abort("'nsim' must be a positive integer", call. = FALSE)
   }
-  # Validated for every method; only a joint_fn that declares it reads it
+  # An nsim given to a method that does not read it is refused, as eps is
+  if (nsim_given && !.joint_uses_nsim(x$method)) {
+    .abort(
+      sprintf(
+        if (is_registered_method(x$method)) {
+          "'nsim' has no effect for method '%s', whose joint_fn takes no 'nsim'"
+        } else {
+          paste0(
+            "'nsim' has no effect for method '%s', whose joint expected ",
+            "hits are computed without simulation"
+          )
+        },
+        x$method
+      ),
+      call. = FALSE
+    )
+  }
   if (...length()) {
     builtin <- x$method %in% c(names(.wr_specs), names(.ep_wr_specs))
     if (builtin) {
@@ -1064,7 +1096,8 @@ joint_expected_hits.default <- function(
     # The class marks the cube as a method with no joint
     extra_class = spec$extra_class
   )
-  # nsim only when the caller gave it, as eps on the other route
+  # nsim only when the caller gave it, so that one given to a method that
+  # does not read it is refused
   nsim_missing <- missing(nsim)
   jeh <- function(...) {
     if (nsim_missing) {
@@ -1107,7 +1140,7 @@ joint_expected_hits.default <- function(
 
 #' Registered type a design was drawn with, from its classes
 #'
-#' A registered method is `"wr"`, `"balanced"` or `"wor"`, and the
+#' A registered method is `"wr"`, `"balanced_wor"` or `"wor"`, and the
 #' dispatcher of each builds the classes read here.
 #'
 #' @noRd
@@ -1115,7 +1148,7 @@ joint_expected_hits.default <- function(
   if (inherits(x, "wr")) {
     "wr"
   } else if (inherits(x, "balanced")) {
-    "balanced"
+    "balanced_wor"
   } else {
     "wor"
   }
@@ -1158,7 +1191,7 @@ joint_expected_hits.default <- function(
       method = method,
       fixed_size = .method_registry[[method]]$fixed_size,
       prob_class = "unequal_prob",
-      extra_class = if (type == "balanced") "balanced" else character(0),
+      extra_class = if (type == "balanced_wor") "balanced" else character(0),
       equal = FALSE
     ))
   }

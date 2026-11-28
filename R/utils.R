@@ -163,7 +163,8 @@
 #' @keywords internal
 #' @noRd
 .check_whole_sum <- function(x, name, tol = NULL) {
-  s <- sum(x)
+  # Compensated, so the check does not depend on the platform's sum()
+  s <- .Call(C_sum_compensated, as.double(x))
   # Finite values can sum to Inf
   if (!is.finite(s)) {
     .abort(

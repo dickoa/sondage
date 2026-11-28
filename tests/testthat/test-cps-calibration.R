@@ -14,8 +14,13 @@ cps_law_inclusion <- function(d) {
   lw <- colSums(matrix(log(d$w)[S], nrow = m))
   pr <- exp(lw - max(lw))
   pr <- pr / sum(pr)
-  inc <- vapply(seq_len(N), function(i) sum(pr[colSums(S == i) > 0]), 1)
-  if (d$use_complement == 1L) 1 - inc else inc
+  # In the complement, the unit is drawn when the working sample leaves
+  # it out: summed directly, since 1 - inc keeps no digit of a value
+  # near 2^-52 where sum() accumulates in 64 bits (arm64)
+  vapply(seq_len(N), function(i) {
+    has <- colSums(S == i) > 0
+    sum(pr[if (d$use_complement == 1L) !has else has])
+  }, 1)
 }
 
 # Case 865 of the review sweep, to 17 digits
