@@ -43,7 +43,8 @@ When \code{x} is a numeric vector and \code{n} is provided, computes inclusion
 probabilities via iterative capping: units with \eqn{\pi_k \ge 1}
 are set to 1 (certainty selections) and the remaining probabilities
 are recomputed with reduced \eqn{n}. The result sums to exactly
-\eqn{n}. This differs from \code{\link[=expected_hits]{expected_hits()}}, which does simple
+\eqn{n}, and a probability within rounding of 1 is returned as 1.
+This differs from \code{\link[=expected_hits]{expected_hits()}}, which does simple
 proportional allocation without capping. Negative values in \code{x}
 are treated as zero (with a warning).
 

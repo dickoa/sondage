@@ -54,9 +54,10 @@ test_that("every WOR joint is finite and inside its bounds near certainty", {
       p <- near_certain_frames[[f]]
       r <- rev(seq_along(p))
       key <- paste(m, f)
-      # Brewer's joint is exact with two draws among the units below 1
+      # Brewer's joint is exact with two draws among the units below 1,
+      # and by enumeration on a small frame with more
       real <- m %in% c("cps", "sampford", "systematic") ||
-        (m == "brewer" && round(sum(p[p < 1])) == 2)
+        (m == "brewer" && sondage:::.brewer_exact_route(p) != "none")
       if (real) exact <- c(exact, key)
       expect_valid_joint(suppressWarnings(joint_inclusion_prob(p, method = m)),
                          p, paste(key, "full"), real)
@@ -85,9 +86,8 @@ test_that("every WOR joint is finite and inside its bounds near certainty", {
   }
   expect_setequal(checked, as.vector(outer(methods, names(near_certain_frames),
                                            paste)))
-  # Both halves of the contract are reached
-  expect_true(any(startsWith(exact, "brewer")))
-  expect_false(all(paste("brewer", names(near_certain_frames)) %in% exact))
+  # Every frame here is small enough for Brewer's exact joint
+  expect_true(all(paste("brewer", names(near_certain_frames)) %in% exact))
 })
 
 ## Rung 2 oracle for Brewer's two-draw procedure, written from Brewer

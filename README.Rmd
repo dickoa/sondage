@@ -174,7 +174,7 @@ row and column names so their units remain identifiable.
 | `srs`           | `equal_prob_wr`    | yes     | yes             | yes (analytic)     | no  |
 | `cps`           | `unequal_prob_wor` | yes     | yes             | yes                | no  |
 | `sampford`      | `unequal_prob_wor` | yes     | yes             | yes                | no  |
-| `brewer`        | `unequal_prob_wor` | yes     | yes             | n = 2, else HE     | no  |
+| `brewer`        | `unequal_prob_wor` | yes     | yes             | n = 2 or small N, else HE | no  |
 | `systematic`    | `unequal_prob_wor` | yes     | yes             | yes (some = 0)     | no  |
 | `poisson`       | `unequal_prob_wor` | no      | yes             | yes (independent)  | yes |
 | `sps`           | `unequal_prob_wor` | yes     | target only*    | approx (HE)**      | yes |
@@ -199,7 +199,7 @@ stored target `pik` vector. HE = high-entropy approximation. "n = 2, else HE" = 
 ## Choosing a method
 
 - Use `cps` when exactness matters more than speed: it is the maximum-entropy fixed-size unequal-probability design, with exact first and second-order inclusion probabilities.
-- Use `brewer` when you want exact first-order inclusion probabilities with lower computational cost than `cps`, and can work with approximate second-order quantities in `sondage`. They are exact when two draws remain after the certainty units.
+- Use `brewer` when you want exact first-order inclusion probabilities with lower computational cost than `cps`, and can work with approximate second-order quantities in `sondage`. They are exact when two draws remain after the certainty units, and on small frames (at most 20 units with a probability below 1, or more with few draws).
 - Use `sampford` for a fixed-size PPS design with exact first- and second-order inclusion probabilities. Its C kernel uses complement sampling and a bounded-rejection/non-rejective hybrid.
 - Use `systematic` when very fast sampling and ordering or implicit stratification are central, and structural zeros in some joint inclusion probabilities are acceptable.
 - Use `systematic_mr`, through `unequal_prob_wr()`, when a unit larger than the sampling interval must be able to receive several hits, for instance to keep a fixed second-stage take per hit.

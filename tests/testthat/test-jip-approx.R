@@ -34,7 +34,8 @@ test_that("he_jip produces valid probabilities", {
 })
 
 test_that("he_jip matches internal dispatch for brewer", {
-  pik <- tille_pik
+  # A frame past the size where Brewer's joint is enumerated exactly
+  pik <- inclusion_prob(1:60, 20)
   s <- unequal_prob_wor(pik, method = "brewer")
   from_dispatch <- joint_inclusion_prob(s)
   from_he <- he_jip(pik)
@@ -444,8 +445,9 @@ test_that("near-certainty pairs take the smaller probability in any order", {
 })
 
 test_that("near-certainty pairs are bounded through joint_inclusion_prob", {
+  # sps, not brewer: Brewer's joint is exact on a frame this small
   pik <- c(1 - 1e-7, 1 - 2e-7, 0.5, 0.5, 0.5, 0.5 + 3e-7)
-  s <- unequal_prob_wor(pik, method = "brewer")
+  s <- unequal_prob_wor(pik, method = "sps")
   full <- suppressWarnings(joint_inclusion_prob(s))
   expect_identical(full[1, 2], min(pik[1:2]))
 

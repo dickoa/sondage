@@ -193,14 +193,15 @@ test_that("with every expected hit at least 1, all pairs are positive", {
 
 test_that("a whole-number hit stays whole through n * prob", {
   # sum(h) is 2 + 4e-16, so n * prob returns the first unit as
-  # 0.99999999999999978. The draw and the joint expected hits both treat
-  # it as one certain hit.
+  # 0.99999999999999978. The draw, the joint expected hits and
+  # expected_hits() all treat it as one certain hit.
   h <- c(1, 0.1, 0.2, 0.7 + 4e-16)
   set.seed(11)
   s <- unequal_prob_wr(h, method = "systematic_mr", nrep = 2000)
   expect_true(all(s$hits[1, ] == 1L))
   s1 <- unequal_prob_wr(h, method = "systematic_mr")
-  expect_lt(expected_hits(s1)[1], 1)
+  expect_lt(s1$n * s1$prob[1], 1)
+  expect_identical(expected_hits(s1)[1], 1)
   J <- joint_expected_hits(s1)
   expect_identical(J[1, 1], 1)
   expect_equal(J[1, -1], h[-1], tolerance = 1e-12)

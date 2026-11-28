@@ -241,7 +241,7 @@ indices as row and column names so their units remain identifiable.
 | `srs` | `equal_prob_wr` | yes | yes | yes (analytic) | no |
 | `cps` | `unequal_prob_wor` | yes | yes | yes | no |
 | `sampford` | `unequal_prob_wor` | yes | yes | yes | no |
-| `brewer` | `unequal_prob_wor` | yes | yes | n = 2, else HE | no |
+| `brewer` | `unequal_prob_wor` | yes | yes | n = 2 or small N, else HE | no |
 | `systematic` | `unequal_prob_wor` | yes | yes | yes (some = 0) | no |
 | `poisson` | `unequal_prob_wor` | no | yes | yes (independent) | yes |
 | `sps` | `unequal_prob_wor` | yes | target only\* | approx (HE)\*\* | yes |
@@ -279,7 +279,8 @@ within each stratum, the cube has a random size and no joints.
 - Use `brewer` when you want exact first-order inclusion probabilities
   with lower computational cost than `cps`, and can work with
   approximate second-order quantities in `sondage`. They are exact when
-  two draws remain after the certainty units.
+  two draws remain after the certainty units, and on small frames (at
+  most 20 units with a probability below 1, or more with few draws).
 - Use `sampford` for a fixed-size PPS design with exact first- and
   second-order inclusion probabilities. Its C kernel uses complement
   sampling and a bounded-rejection/non-rejective hybrid.

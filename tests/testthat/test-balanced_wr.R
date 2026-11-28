@@ -434,7 +434,7 @@ test_that("invalid strata are refused", {
   expect_error(balanced_wr(h, strata = replace(st, 1, NA)), "missing")
   expect_error(balanced_wr(h, strata = replace(st, 1, 1.5)), "positive integers")
   expect_error(balanced_wr(h, strata = replace(st, 1, 0)), "positive integers")
-  # Character labels are accepted since 0.16.0
+  # Character labels are accepted since 0.17.0
   expect_error(balanced_wr(h, strata = as.list(st)),
                "a character vector or a factor")
 })

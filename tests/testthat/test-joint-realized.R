@@ -338,13 +338,14 @@ test_that("approximate and independent joints keep pik on the diagonal", {
   # high-entropy approximation, and Poisson and SRS meet pik exactly
   frames <- list(
     c(0.2, 0.4, 0.6, 0.8 - 4e-11, 0.3, 0.7),
-    c(0.5, 0.6, 0.9, 0.7, 0.3 - 3e-11)
+    c(0.5, 0.6, 0.9, 0.7, 0.3 - 3e-11),
+    inclusion_prob(1:60, 20)
   )
   seen <- character()
   for (p in frames) {
     for (m in c("sps", "pareto", "brewer", "poisson")) {
-      # three draws for brewer on the second frame, two on the first
-      if (m == "brewer" && round(sum(p)) == 2) next
+      # Brewer's joint is exact on the two small frames
+      if (m == "brewer" && sondage:::.brewer_exact_route(p) != "none") next
       J <- suppressWarnings(joint_inclusion_prob(p, method = m))
       expect_identical(unname(diag(J)), p, label = m)
       set.seed(2)

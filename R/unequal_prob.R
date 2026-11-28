@@ -29,9 +29,9 @@
 #'       Typical O(N + n), and O(Nn) in the fallback.}
 #'     \item{`"brewer"`}{Brewer's (1975) draw-by-draw method. Fixed
 #'       size. Joint probabilities are exact when two draws remain after
-#'       the units with `pik = 1`, and use the high-entropy approximation
-#'       otherwise, which can be far off for small frames with a `pik`
-#'       near 1 (see [joint_inclusion_prob()]). O(Nn).}
+#'       the units with `pik = 1` and on small frames (20 units below 1,
+#'       or more with few draws), and use the high-entropy approximation
+#'       otherwise (see [joint_inclusion_prob()]). O(Nn).}
 #'     \item{`"systematic"`}{Systematic PPS. Fixed size, exact joint
 #'       probabilities but \strong{some may be zero} (pairs that never
 #'       co-occur), making the SYG estimator inapplicable. See

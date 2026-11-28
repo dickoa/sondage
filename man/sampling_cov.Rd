@@ -64,8 +64,8 @@ Accuracy depends on the underlying joint probabilities. For \code{cps},
 \code{sampford}, \code{systematic}, \code{poisson}, \code{srs}, \code{bernoulli}, \code{multinomial},
 \code{systematic_mr} and \code{chromy}, joint probabilities or pairwise
 expectations are exact and so is the covariance, and for \code{brewer} when
-two draws remain after its certainty units. For \code{brewer} with more
-draws, \code{sps}, \code{pareto}, and \code{cube} of \code{\link[=balanced_wor]{balanced_wor()}}, they use the
+two draws remain after its certainty units or the frame is small. For
+\code{brewer} otherwise, \code{sps}, \code{pareto}, and \code{cube} of \code{\link[=balanced_wor]{balanced_wor()}}, they use the
 high-entropy approximation. \code{lpm2}, \code{scps} and \code{cube} of \code{\link[=balanced_wr]{balanced_wr()}}
 expose no joint probabilities, so \code{sampling_cov()} stops with an error
 for them. See \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} and \code{\link[=joint_expected_hits]{joint_expected_hits()}}.

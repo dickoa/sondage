@@ -103,7 +103,7 @@ test_that("strata must be a positive integer-valued numeric vector", {
     balanced_wor(pik, strata = matrix(c(1, 1, 2, 2), ncol = 1)),
     "a vector of positive integers, a character vector or a factor"
   )
-  # A factor is accepted since 0.16.0 (see test-balanced-strata-labels.R)
+  # A factor is accepted since 0.17.0 (see test-balanced-strata-labels.R)
   expect_s3_class(
     balanced_wor(pik, strata = factor(c(1, 1, 2, 2))),
     "balanced"

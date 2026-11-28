@@ -1,4 +1,4 @@
-# sondage 0.16.0
+# sondage 0.17.0
 
 Changes since 0.15.0, the previous CRAN release.
 
@@ -50,13 +50,23 @@ Changes since 0.15.0, the previous CRAN release.
   to a registered `joint_fn` that declares it.
 
 * `joint_inclusion_prob()` and `sampling_cov()` are exact for
+  `method = "brewer"` with three draws or more on a small frame, where the
+  law of the draws is enumerated. With `m` units of `0 < pik < 1` and `n`
+  draws among them, the rule is
+  `m * sum(choose(m, 0:(n - 1))) <= 20 * 2^20`, which holds for every `n`
+  when `m` is at most 20 and up to `m` of 347 for three draws. It is
+  stated in `?method_spec`. The high-entropy approximation used before
+  can give `pi_kl > pi_k pi_l` for a pair of units with large `pik` where
+  the design has the opposite sign, and a Sen-Yates-Grundy estimate could
+  then be negative. Larger frames keep the approximation, and the help
+  now states this property of it.
+
+* `joint_inclusion_prob()` and `sampling_cov()` are exact for
   `method = "brewer"` when two draws remain after the units with
   `pik = 1`. The joint probabilities of Brewer's two-unit procedure have a
   closed form and equal those of Sampford's method at `n = 2` (Brewer,
   1975). The high-entropy approximation used before was off by up to 710%
-  on a pair of a six-unit frame. With three draws or more the method keeps
-  the approximation, and the help says that it can then be far off without
-  a warning when a `pik` is near 1.
+  on a pair of a six-unit frame.
 
 * `balanced_wor()` and `balanced_wr()` take `strata` as a character vector
   or a factor, as well as positive integers. The labels only group the
@@ -89,6 +99,16 @@ Changes since 0.15.0, the previous CRAN release.
   an empty vector in `expected_hits()`, which returned `numeric(0)`.
 
 ## Bug fixes
+
+* `inclusion_prob()` and `expected_hits()` return a whole number when the
+  chance of a unit is one in exact arithmetic, such as a unit whose size
+  puts it exactly at the certainty threshold. The value could come out a
+  few rounding units away, more on a long frame, and `balanced_wor()` and
+  `balanced_wr()` then refused it as a value next to a whole number. The
+  sum of the sizes is now compensated, and a result within rounding of 1
+  (for `inclusion_prob()`) or of a whole number of at least one (for
+  `expected_hits()`) is set to it. `expected_hits()` of a design does the
+  same. Other values can change in their last digit.
 
 * `joint_inclusion_prob()` for `method = "sampford"` keeps the digits of a
   rare pair in a design of more than half of the units. Such a design is
@@ -251,7 +271,7 @@ Changes since 0.15.0, the previous CRAN release.
   the residue, -8e-12 for units 2 and 3 of `c(1 - 1e-12, 1 - 1e-11, 2e-12)`
   and one or two ulps on ordinary frames.
 
-* The high-entropy joint approximation (`brewer` with three draws or more,
+* The high-entropy joint approximation (`brewer` where it is not exact,
   `sps`, `pareto`, `cube` and `he_jip()`) no longer returns a joint
   probability below `pik_i + pik_j - 1`, which no design can have. It gave
   0.488 for units 1 and 4 of `c(0.9, 0.8, 0.7, 0.6)`, below 0.5. Such pairs
@@ -347,7 +367,7 @@ Changes since 0.15.0, the previous CRAN release.
   `"balanced_wor"`.
 
 * `joint_inclusion_prob()` returns, for the exact joints of `cps`,
-  `sampford`, `systematic` and `brewer` with two draws, the first-order
+  `sampford`, `systematic` and `brewer` where it is exact, the first-order
   inclusion probabilities the design realizes on the diagonal, where it
   returned `pik`. `sampling_cov()` centers on that diagonal. A draw meets
   `pik` to the calibration tolerance of 1e-9 for `cps`, and to about the

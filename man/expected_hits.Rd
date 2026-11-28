@@ -32,7 +32,8 @@ negative size in \code{x} is treated as zero with a warning, as in
 }
 \value{
 A numeric vector of expected hits. Values can exceed 1 for
-with-replacement designs.
+with-replacement designs. A value within rounding of a whole number
+of at least one is returned as that number.
 }
 \description{
 Compute expected hits from a size measure, or extract them from a

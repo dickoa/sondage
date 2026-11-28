@@ -56,11 +56,16 @@ field is not a claim about every matrix. Two built-in methods have
 such exceptions.
 
 For \code{"brewer"}, \code{joint_probabilities} is \code{"approximate"}: approximate
-in general, and exact when two draws remain after the units with
-\code{pik} equal to 1. \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} and \code{\link[=sampling_cov]{sampling_cov()}} then
-return the exact joint probabilities, that is whenever
-\code{round(sum(pik[pik > 0 & pik < 1])) == 2} for the \code{pik} of the design,
-or the \code{pik} given to \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. The units removed are
+in general, and exact on the designs the following rule names. Let
+\code{live <- pik > 0 & pik < 1}, \code{m <- sum(live)} and
+\code{n <- round(sum(pik[live]))}, for the \code{pik} of the design or the \code{pik}
+given to \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} and
+\code{\link[=sampling_cov]{sampling_cov()}} return the exact joint probabilities when \code{n == 2},
+in closed form, and when \code{n >= 3} and
+\code{m * sum(choose(m, 0:(n - 1))) <= 20 * 2^20}, by enumeration of the
+draws. The second condition holds for every \code{n} when \code{m} is at most
+20, and up to \code{m} of 347 for three draws, 105 for four and 55 for five.
+The units removed are
 those with \code{pik} exactly 1, which the sampler takes first, and units at
 exactly 0 never enter. No other value counts as resolved, and the
 \code{eps} argument of \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} plays no part in the rule.

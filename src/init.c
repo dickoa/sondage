@@ -22,6 +22,7 @@ extern SEXP C_sampford_jip_sub(SEXP pik, SEXP idx);
 extern SEXP C_up_systematic_jip(SEXP pik);
 extern SEXP C_up_systematic_jip_sub(SEXP pik, SEXP idx);
 extern SEXP C_high_entropy_jip(SEXP pik, SEXP eps);
+extern SEXP C_brewer_jip(SEXP pik, SEXP n_draws);
 extern SEXP C_up_systematic(SEXP pik);
 extern SEXP C_up_wr_systematic(SEXP e, SEXP n);
 extern SEXP C_up_wr_systematic_batch(SEXP e, SEXP n, SEXP nrep);
@@ -62,6 +63,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"C_up_systematic_jip",     (DL_FUNC) &C_up_systematic_jip,     1},
     {"C_up_systematic_jip_sub", (DL_FUNC) &C_up_systematic_jip_sub, 2},
     {"C_high_entropy_jip",      (DL_FUNC) &C_high_entropy_jip,      2},
+    {"C_brewer_jip",            (DL_FUNC) &C_brewer_jip,            2},
     {"C_up_systematic",         (DL_FUNC) &C_up_systematic,         1},
     {"C_up_wr_systematic",      (DL_FUNC) &C_up_wr_systematic,      2},
     {"C_up_wr_systematic_batch", (DL_FUNC) &C_up_wr_systematic_batch, 3},

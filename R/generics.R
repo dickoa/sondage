@@ -69,7 +69,8 @@ inclusion_prob.wr <- function(x, ...) {
 #' probabilities via iterative capping: units with \eqn{\pi_k \ge 1}
 #' are set to 1 (certainty selections) and the remaining probabilities
 #' are recomputed with reduced \eqn{n}. The result sums to exactly
-#' \eqn{n}. This differs from [expected_hits()], which does simple
+#' \eqn{n}, and a probability within rounding of 1 is returned as 1.
+#' This differs from [expected_hits()], which does simple
 #' proportional allocation without capping. Negative values in `x`
 #' are treated as zero (with a warning).
 #'
@@ -162,7 +163,8 @@ inclusion_prob.default <- function(x, n, ...) {
 #'   take no additional arguments.
 #'
 #' @return A numeric vector of expected hits. Values can exceed 1 for
-#'   with-replacement designs.
+#'   with-replacement designs. A value within rounding of a whole number
+#'   of at least one is returned as that number.
 #'
 #' @seealso [inclusion_prob()] for the without-replacement analogue,
 #'   [unequal_prob_wr()] for sampling with expected hits.
@@ -226,7 +228,7 @@ expected_hits.default <- function(x, n, ...) {
   # Scale by the largest size first so the result is invariant to
   # rescaling of x and immune to overflow/underflow of sum(x).
   xs <- x / max(x)
-  n * xs / sum(xs)
+  .snap_whole(n * xs / .Call(C_sum_compensated, as.double(xs)))
 }
 
 #' @rdname expected_hits
@@ -235,7 +237,7 @@ expected_hits.wr <- function(x, ...) {
   if (nargs() > 1L) {
     .check_dots(...length(), ...names())
   }
-  x$n * x$prob
+  .snap_whole(x$n * x$prob)
 }
 
 #' @rdname expected_hits
@@ -274,9 +276,13 @@ expected_hits.wor <- function(x, ...) {
 #'     Also `brewer` when two draws remain after the units with
 #'     \eqn{\pi_k = 1}{pi_k = 1}, in the closed form of Brewer's two-unit
 #'     procedure, whose joint probabilities equal those of Sampford's at
-#'     \eqn{n = 2}{n = 2} (Brewer, 1975). The exact rule, which `eps` does
-#'     not affect, is stated in [method_spec()].}
-#'   \item{Approximate}{`brewer` with three draws or more, `sps`, `pareto`,
+#'     \eqn{n = 2}{n = 2} (Brewer, 1975), and `brewer` with three draws or
+#'     more on a small frame, where the law of the draws is enumerated.
+#'     That covers every frame with at most 20 units of
+#'     \eqn{0 < \pi_k < 1}{0 < pi_k < 1}, and larger frames with few draws.
+#'     The exact rule, which `eps` does not affect, is stated in
+#'     [method_spec()].}
+#'   \item{Approximate}{`brewer` on a larger frame, `sps`, `pareto`,
 #'     and `cube` use the
 #'     high-entropy approximation (Brewer & Donadio, 2003, eq. 18):
 #'     \eqn{\pi_{ij} \approx \pi_i \pi_j (c_i + c_j) / 2}{pi_ij ~ pi_i pi_j (c_i + c_j) / 2}.
@@ -292,14 +298,11 @@ expected_hits.wor <- function(x, ...) {
 #'     \eqn{n}. A warning is issued when it exceeds 5% of \eqn{n}.
 #'     The defect is measured on row sums of the formula before that
 #'     raise, so errors that cancel within a
-#'     row go unseen. For `brewer` with three draws or more and a
-#'     \eqn{\pi_k}{pi_k} near 1, the approximation can be far off without a
-#'     warning. On the six-unit example of Brewer (1975, Table 1), with
-#'     \eqn{n = 3}{n = 3} and a largest \eqn{\pi_k}{pi_k} of 0.99, a pair is
-#'     off by 32% (0.0440 against 0.0333) while the defect is 1.9% of
-#'     \eqn{n}{n}. The exact joint probabilities need every sample of
-#'     \eqn{n - 2}{n - 2} units from the other \eqn{N - 2}{N - 2} (Brewer,
-#'     1975), which only very small frames allow.
+#'     row go unseen. With a \eqn{\pi_k}{pi_k} near 1 the approximation
+#'     can be far off without a warning. It can also give
+#'     \eqn{\pi_{ij} > \pi_i \pi_j}{pi_ij > pi_i pi_j} for a pair of units
+#'     with large \eqn{\pi_k}{pi_k}, whatever the design has, so a
+#'     Sen-Yates-Grundy variance estimate built on it can be negative.
 #'     For `cube`, the approximation ignores strata and balancing
 #'     constraints, see [balanced_wor()]. A cube design of random size,
 #'     drawn with strata whose `pik` do not sum to whole numbers, has no
@@ -342,7 +345,7 @@ expected_hits.wor <- function(x, ...) {
 #' An exact joint describes the design that is drawn, and a draw cannot
 #' always meet `pik` exactly. `cps` meets it to its calibration tolerance
 #' (see [unequal_prob_wor()]), and `sampford`, `systematic` and `brewer`
-#' with two draws to the rounding of `sum(pik)`. For these methods the
+#' where it is exact to the rounding of `sum(pik)`. For these methods the
 #' diagonal holds the first-order inclusion probabilities the design
 #' realizes, not `pik`. The pairs of each row then sum to
 #' \eqn{(n - 1)} times its diagonal entry, and [sampling_cov()], which
@@ -368,7 +371,7 @@ expected_hits.wor <- function(x, ...) {
 #'   of joint inclusion probabilities. Diagonal entries are the
 #'   first-order inclusion probabilities \eqn{\pi_i}: those the design
 #'   realizes for the exact joints of `cps`, `sampford`, `systematic` and
-#'   `brewer` with two draws, which equal `pik` to the tolerances given in
+#'   `brewer`, which equal `pik` to the tolerances given in
 #'   Details, and `pik` itself otherwise. When the stored
 #'   probability vector is named, those names are used as row and column
 #'   names. An otherwise unnamed sampled-only matrix is labeled with the
@@ -473,8 +476,8 @@ joint_inclusion_prob <- function(x, ...) {
 #' @param eps High-entropy approximation boundary tolerance (default
 #'   1e-6), used only by the HE-approximate methods (`brewer`, `sps`,
 #'   `pareto`, `cube`) and by registered methods whose `joint_fn` takes
-#'   `eps`. See [he_jip()]. Brewer with two draws left has exact joint
-#'   probabilities and does not read it. The other methods treat only
+#'   `eps`. See [he_jip()]. Brewer's exact joint probabilities, with two
+#'   draws left or on a small frame, do not read it. The other methods treat only
 #'   exact 0/1 as excluded or certainty units, and refuse an `eps` given
 #'   to them, here or through [sampling_cov()].
 #' @export
@@ -497,9 +500,13 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
   n <- x$n
   sample_idx <- x$sample
   eps <- .check_eps(eps)
-  # Brewer's method with two draws left after its certainty units has
-  # exact joint probabilities in closed form
-  brewer_two <- identical(x$method, "brewer") && .brewer_draws(pik) == 2L
+  # Brewer's joint is exact in closed form with two draws, and by
+  # enumeration when the frame is small enough
+  brewer_exact <- if (identical(x$method, "brewer")) {
+    .brewer_exact_route(pik)
+  } else {
+    "none"
+  }
 
   # The high-entropy matrix assumes a fixed size, so a random-size
   # balanced design is refused before the size guards
@@ -603,11 +610,12 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
         as.double(pik),
         as.integer(sample_idx)
       ),
-      brewer = if (brewer_two) {
-        .brewer_two_jip(pik, sample_idx)
-      } else {
+      brewer = switch(
+        brewer_exact,
+        two = .brewer_two_jip(pik, sample_idx),
+        enumerate = .brewer_enum_jip(pik, sample_idx),
         .he_jip_sampled(pik, sample_idx, eps)
-      },
+      ),
       sps = ,
       pareto = ,
       cube = .he_jip_sampled(pik, sample_idx, eps),
@@ -644,11 +652,12 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
       cps = .cps_check_calibration(.Call(C_cps_jip, as.double(pik)),
                                    "joint_inclusion_prob: "),
       sampford = .Call(C_sampford_jip, as.double(pik)),
-      brewer = if (brewer_two) {
-        .brewer_two_jip(pik)
-      } else {
+      brewer = switch(
+        brewer_exact,
+        two = .brewer_two_jip(pik),
+        enumerate = .brewer_enum_jip(pik),
         .Call(C_high_entropy_jip, as.double(pik), as.double(eps))
-      },
+      ),
       systematic = .Call(C_up_systematic_jip, as.double(pik)),
       sps = .Call(C_high_entropy_jip, as.double(pik), as.double(eps)),
       pareto = .Call(C_high_entropy_jip, as.double(pik), as.double(eps)),
@@ -680,7 +689,7 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
 
   # Both routes read the same row sums, those of the approximation before
   # the lift to the Frechet lower bound, computed without the matrix
-  if (x$method %in% .he_jip_methods && !brewer_two) {
+  if (x$method %in% .he_jip_methods && brewer_exact == "none") {
     .warn_he_defect(.he_row_sums(pik, eps), pik, n)
   }
 
@@ -1307,8 +1316,8 @@ joint_expected_hits.default <- function(
 #' `sampford`, `systematic`, `poisson`, `srs`, `bernoulli`, `multinomial`,
 #' `systematic_mr` and `chromy`, joint probabilities or pairwise
 #' expectations are exact and so is the covariance, and for `brewer` when
-#' two draws remain after its certainty units. For `brewer` with more
-#' draws, `sps`, `pareto`, and `cube` of [balanced_wor()], they use the
+#' two draws remain after its certainty units or the frame is small. For
+#' `brewer` otherwise, `sps`, `pareto`, and `cube` of [balanced_wor()], they use the
 #' high-entropy approximation. `lpm2`, `scps` and `cube` of [balanced_wr()]
 #' expose no joint probabilities, so `sampling_cov()` stops with an error
 #' for them. See [joint_inclusion_prob()] and [joint_expected_hits()].
@@ -1643,6 +1652,50 @@ sampling_cov.default <- function(x, ...) {
 #' @noRd
 .brewer_draws <- function(pik) {
   as.integer(round(sum(pik[pik > 0 & pik < 1])))
+}
+
+#' Which exact route Brewer's joint probabilities take, if any
+#'
+#' With m units of 0 < pik < 1 and n draws among them: "two" for n = 2
+#' (closed form), "enumerate" for n >= 3 when the enumeration of
+#' `C_brewer_jip` costs at most 20 * 2^20 weights, which 20 units never
+#' exceed, and "none" otherwise.
+#' @noRd
+.brewer_exact_route <- function(pik) {
+  n <- .brewer_draws(pik)
+  if (n == 2L) {
+    return("two")
+  }
+  m <- sum(pik > 0 & pik < 1)
+  if (n >= 3L && n <= m && m * sum(choose(m, 0:(n - 1L))) <= 20 * 2^20) {
+    return("enumerate")
+  }
+  "none"
+}
+
+#' Exact joint inclusion probabilities of Brewer's method by enumeration
+#'
+#' `C_brewer_jip` enumerates the law of the units with 0 < pik < 1. A unit
+#' at 1 is in every sample and a unit at 0 in none, so their pairs are
+#' products. The diagonal holds the marginals the law realizes, which are
+#' `pik` up to rounding when the sum of `pik` is whole.
+#'
+#' @param sample_idx Units of the submatrix, in its order, or `NULL` for
+#'   all.
+#' @noRd
+.brewer_enum_jip <- function(pik, sample_idx = NULL) {
+  valid <- pik > 0 & pik < 1
+  Jv <- .Call(C_brewer_jip, as.double(pik[valid]), .brewer_draws(pik))
+  r_all <- as.numeric(pik >= 1)
+  r_all[valid] <- diag(Jv)
+  idx <- if (is.null(sample_idx)) seq_along(pik) else sample_idx
+  r <- r_all[idx]
+  pikl <- outer(r, r)
+  pos <- match(idx, which(valid))
+  inside <- !is.na(pos)
+  pikl[inside, inside] <- Jv[pos[inside], pos[inside]]
+  diag(pikl) <- r
+  pikl
 }
 
 #' Exact joint inclusion probabilities of Brewer's method with two draws

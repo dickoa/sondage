@@ -53,9 +53,10 @@ The high-entropy (HE) approximation is the recommended default
 for designs that are close to maximum entropy, which includes
 most common unequal-probability without-replacement designs:
 Brewer, Sampford, \enc{Tillé}{Tille}, SPS, Pareto, cube, and CPS itself.
-It is exact for none of them. For Brewer with three draws or more and a
-\code{pik} near 1 it can be far off without a marginal defect warning, as
-\code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} shows on an example of Brewer (1975).
+It is exact for none of them. With a \code{pik} near 1 it can be far off
+without a marginal defect warning, and it can give
+\verb{pi_ij > pi_i pi_j} for a pair of units with large \code{pik}, so a
+Sen-Yates-Grundy variance estimate built on it can be negative.
 
 The approximation guarantees symmetry,
 \eqn{\max(0, \pi_i + \pi_j - 1) \le \pi_{ij} \le \min(\pi_i, \pi_j)}{max(0, pi_i + pi_j - 1) <= pi_ij <= min(pi_i, pi_j)},

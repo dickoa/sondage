@@ -1,4 +1,4 @@
-## Interface choices of the 0.16.0 review (C2 to C7)
+## Interface choices of the 0.17.0 review (C2 to C7)
 
 test_that("expected_hits() refuses a fractional n", {
   # Every with-replacement sampler refuses a sum(hits) that is not whole,

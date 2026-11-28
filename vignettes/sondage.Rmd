@@ -289,7 +289,7 @@ pikl <- joint_inclusion_prob(s)
 pikl
 ```
 
-The diagonal holds the first-order probabilities $\pi_i$ and the off-diagonal entries are $\pi_{ij} = P(i \in S \text{ and } j \in S)$. For the exact joints of `cps`, `sampford`, `systematic` and `brewer` with two draws, these are the probabilities the design realizes, which equal `pik` to the calibration tolerance of `cps` (1e-9) or to the rounding of `sum(pik)`. For `sps` and `pareto`, the approximation is built from the stored target `pik` vector, not from unknown exact finite-population first-order inclusion probabilities.
+The diagonal holds the first-order probabilities $\pi_i$ and the off-diagonal entries are $\pi_{ij} = P(i \in S \text{ and } j \in S)$. For the exact joints of `cps`, `sampford`, `systematic` and `brewer` (with two draws or on a small frame), these are the probabilities the design realizes, which equal `pik` to the calibration tolerance of `cps` (1e-9) or to the rounding of `sum(pik)`. For `sps` and `pareto`, the approximation is built from the stored target `pik` vector, not from unknown exact finite-population first-order inclusion probabilities.
 
 ### Joint expected hits (WR)
 
@@ -392,7 +392,7 @@ props <- data.frame(
   `Joint quantities` = c(
     "Exact", "Exact (zeros)", "Exact",
     "Exact",
-    "Exact", "Exact if n = 2, else HE", "Exact", "Exact (zeros)", "Exact",
+    "Exact", "Exact if n = 2 or small N, else HE", "Exact", "Exact (zeros)", "Exact",
     "HE approx", "HE approx",
     "Exact", "Exact", "Exact (zeros)",
     "HE approx", "Not available", "Not available", "Not available"
@@ -457,7 +457,7 @@ Both methods preserve exact first-order inclusion probabilities and spread the s
 ### Choosing a method
 
 - **CPS**: Use when exactness matters more than speed. It is the maximum-entropy fixed-size unequal-probability design, with exact first- and second-order inclusion probabilities.
-- **Brewer**: Use when you want exact first-order inclusion probabilities with lower computational cost than `cps`, and can work with approximate second-order quantities in `sondage`. They are exact when two draws remain after the certainty units.
+- **Brewer**: Use when you want exact first-order inclusion probabilities with lower computational cost than `cps`, and can work with approximate second-order quantities in `sondage`. They are exact when two draws remain after the certainty units, and on small frames (at most 20 units with a probability below 1, or more with few draws).
 - **Sampford**: Use for fixed-size PPS with exact first- and second-order inclusion probabilities and fast typical draws.
 - **Systematic**: Use when very fast sampling and ordering or implicit stratification are central, and structural zeros in some joint inclusion probabilities are acceptable (low-entropy).
 - **Systematic PPS with minimum replacement**: Use when a large unit must be able to receive several hits, for instance to keep a fixed second-stage take per hit.
@@ -469,7 +469,7 @@ Both methods preserve exact first-order inclusion probabilities and spread the s
 ### Choosing a variance strategy
 
 - **SYG with exact $\pi_{ij}$**: CPS, Sampford and SRS WOR provide exact joint probabilities. For these fixed-size designs, the Sen-Yates-Grundy variance estimator [@sen1953; @yatesandgrundy1953] is unbiased when every joint inclusion probability is positive, which excludes `n = 1`.
-- **SYG with approximate $\pi_{ij}$**: For Brewer with three draws or more, SPS, Pareto, and cube, joint probabilities use the high-entropy approximation [@brewer2003, eq. 18]. The approximation guarantees symmetry and $\max(0, \pi_i + \pi_j - 1) \le \pi_{ij} \le \min(\pi_i, \pi_j)$, but does *not* satisfy the fixed-size marginal identity $\sum_{j \neq i}\pi_{ij} = (n-1)\pi_i$ exactly. The marginal defect is typically small but can be non-trivial for highly skewed $\pi_k$ vectors when $n$ is small (e.g., $n = 2$). A warning is issued when it exceeds 5% of $n$. For `sps` and `pareto`, this approximation is built from the stored target `pik` vector rather than the unknown exact finite-population first-order probabilities. For the cube, it also ignores strata and balancing constraints, as noted above. Use `method = "cps"` when exact second-order structure is required. Brewer with two draws left after its certainty units has exact joint probabilities and needs none of this.
+- **SYG with approximate $\pi_{ij}$**: For Brewer on larger frames, SPS, Pareto, and cube, joint probabilities use the high-entropy approximation [@brewer2003, eq. 18]. The approximation guarantees symmetry and $\max(0, \pi_i + \pi_j - 1) \le \pi_{ij} \le \min(\pi_i, \pi_j)$, but does *not* satisfy the fixed-size marginal identity $\sum_{j \neq i}\pi_{ij} = (n-1)\pi_i$ exactly. The marginal defect is typically small but can be non-trivial for highly skewed $\pi_k$ vectors when $n$ is small (e.g., $n = 2$). A warning is issued when it exceeds 5% of $n$. For `sps` and `pareto`, this approximation is built from the stored target `pik` vector rather than the unknown exact finite-population first-order probabilities. For the cube, it also ignores strata and balancing constraints, as noted above. The approximation can also give $\pi_{ij} > \pi_i \pi_j$ for a pair of units with large $\pi_k$, so a Sen-Yates-Grundy estimate built on it can be negative. Use `method = "cps"` when exact second-order structure is required. Brewer with two draws left after its certainty units, or on a small frame, has exact joint probabilities and needs none of this.
 - **Independent designs** (Poisson, Bernoulli): The covariance $\Delta_{ij} = 0$ for $i \neq j$, so the variance simplifies to $\text{Var}(\hat{Y}_{HT}) = \sum_i (1 - \pi_i)\, y_i^2 / \pi_i$.
 - **Systematic designs with $\pi_{ij} = 0$**: The SYG estimator is undefined. Use successive-differences, Hartley-Rao approximations, or replication methods.
 - **With-replacement designs** (Chromy, multinomial, systematic PPS with minimum replacement): Use the @hansen1943 estimator, which is design-unbiased for multinomial draws and an approximation, often conservative, for the two minimum-replacement methods, or the generalized Horvitz-Thompson framework of @chromy2009 which unifies WOR and WR variance estimation via `sampling_cov()`.

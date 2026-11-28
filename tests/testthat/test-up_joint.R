@@ -95,7 +95,7 @@ test_that("joint_expected_hits.chromy rejects Inf nsim", {
 })
 
 test_that("joint_expected_hits.chromy refuses a valid nsim it does not read", {
-  # The joint is exact since 0.16.0; an integer-like nsim passed its
+  # The joint is exact since 0.17.0; an integer-like nsim passed its
   # validation and was then ignored
   x <- c(10, 20, 30)
   hits <- expected_hits(x, n = 2)

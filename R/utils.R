@@ -603,3 +603,12 @@
   }
   .check_whole_sum(hits, "hits")
 }
+
+# Expected hits within rounding of a whole number of at least one are
+# set to it, the rule the minimum-replacement draws apply to their input.
+.snap_whole <- function(h) {
+  r <- round(h)
+  snap <- r >= 1 & abs(h - r) <= 64 * .Machine$double.eps * r
+  h[snap] <- r[snap]
+  h
+}

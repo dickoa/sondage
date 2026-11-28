@@ -301,11 +301,16 @@
 #' such exceptions.
 #'
 #' For `"brewer"`, `joint_probabilities` is `"approximate"`: approximate
-#' in general, and exact when two draws remain after the units with
-#' `pik` equal to 1. [joint_inclusion_prob()] and [sampling_cov()] then
-#' return the exact joint probabilities, that is whenever
-#' `round(sum(pik[pik > 0 & pik < 1])) == 2` for the `pik` of the design,
-#' or the `pik` given to [joint_inclusion_prob()]. The units removed are
+#' in general, and exact on the designs the following rule names. Let
+#' `live <- pik > 0 & pik < 1`, `m <- sum(live)` and
+#' `n <- round(sum(pik[live]))`, for the `pik` of the design or the `pik`
+#' given to [joint_inclusion_prob()]. [joint_inclusion_prob()] and
+#' [sampling_cov()] return the exact joint probabilities when `n == 2`,
+#' in closed form, and when `n >= 3` and
+#' `m * sum(choose(m, 0:(n - 1))) <= 20 * 2^20`, by enumeration of the
+#' draws. The second condition holds for every `n` when `m` is at most
+#' 20, and up to `m` of 347 for three draws, 105 for four and 55 for five.
+#' The units removed are
 #' those with `pik` exactly 1, which the sampler takes first, and units at
 #' exactly 0 never enter. No other value counts as resolved, and the
 #' `eps` argument of [joint_inclusion_prob()] plays no part in the rule.

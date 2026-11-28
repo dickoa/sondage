@@ -29,8 +29,8 @@ but n is manageable. Default \code{FALSE}.}
 \item{eps}{High-entropy approximation boundary tolerance (default
 1e-6), used only by the HE-approximate methods (\code{brewer}, \code{sps},
 \code{pareto}, \code{cube}) and by registered methods whose \code{joint_fn} takes
-\code{eps}. See \code{\link[=he_jip]{he_jip()}}. Brewer with two draws left has exact joint
-probabilities and does not read it. The other methods treat only
+\code{eps}. See \code{\link[=he_jip]{he_jip()}}. Brewer's exact joint probabilities, with two
+draws left or on a small frame, do not read it. The other methods treat only
 exact 0/1 as excluded or certainty units, and refuse an \code{eps} given
 to them, here or through \code{\link[=sampling_cov]{sampling_cov()}}.}
 
@@ -49,7 +49,7 @@ A symmetric N x N matrix (or n x n if \code{sampled_only = TRUE})
 of joint inclusion probabilities. Diagonal entries are the
 first-order inclusion probabilities \eqn{\pi_i}: those the design
 realizes for the exact joints of \code{cps}, \code{sampford}, \code{systematic} and
-\code{brewer} with two draws, which equal \code{pik} to the tolerances given in
+\code{brewer}, which equal \code{pik} to the tolerances given in
 Details, and \code{pik} itself otherwise. When the stored
 probability vector is named, those names are used as row and column
 names. An otherwise unnamed sampled-only matrix is labeled with the
@@ -72,9 +72,13 @@ the rounding of the stored \code{pik} is returned as 0, see below), \code{poisso
 Also \code{brewer} when two draws remain after the units with
 \eqn{\pi_k = 1}{pi_k = 1}, in the closed form of Brewer's two-unit
 procedure, whose joint probabilities equal those of Sampford's at
-\eqn{n = 2}{n = 2} (Brewer, 1975). The exact rule, which \code{eps} does
-not affect, is stated in \code{\link[=method_spec]{method_spec()}}.}
-\item{Approximate}{\code{brewer} with three draws or more, \code{sps}, \code{pareto},
+\eqn{n = 2}{n = 2} (Brewer, 1975), and \code{brewer} with three draws or
+more on a small frame, where the law of the draws is enumerated.
+That covers every frame with at most 20 units of
+\eqn{0 < \pi_k < 1}{0 < pi_k < 1}, and larger frames with few draws.
+The exact rule, which \code{eps} does not affect, is stated in
+\code{\link[=method_spec]{method_spec()}}.}
+\item{Approximate}{\code{brewer} on a larger frame, \code{sps}, \code{pareto},
 and \code{cube} use the
 high-entropy approximation (Brewer & Donadio, 2003, eq. 18):
 \eqn{\pi_{ij} \approx \pi_i \pi_j (c_i + c_j) / 2}{pi_ij ~ pi_i pi_j (c_i + c_j) / 2}.
@@ -90,14 +94,11 @@ typically small but grows with skewed \eqn{\pi_k} and small
 \eqn{n}. A warning is issued when it exceeds 5\% of \eqn{n}.
 The defect is measured on row sums of the formula before that
 raise, so errors that cancel within a
-row go unseen. For \code{brewer} with three draws or more and a
-\eqn{\pi_k}{pi_k} near 1, the approximation can be far off without a
-warning. On the six-unit example of Brewer (1975, Table 1), with
-\eqn{n = 3}{n = 3} and a largest \eqn{\pi_k}{pi_k} of 0.99, a pair is
-off by 32\% (0.0440 against 0.0333) while the defect is 1.9\% of
-\eqn{n}{n}. The exact joint probabilities need every sample of
-\eqn{n - 2}{n - 2} units from the other \eqn{N - 2}{N - 2} (Brewer,
-1975), which only very small frames allow.
+row go unseen. With a \eqn{\pi_k}{pi_k} near 1 the approximation
+can be far off without a warning. It can also give
+\eqn{\pi_{ij} > \pi_i \pi_j}{pi_ij > pi_i pi_j} for a pair of units
+with large \eqn{\pi_k}{pi_k}, whatever the design has, so a
+Sen-Yates-Grundy variance estimate built on it can be negative.
 For \code{cube}, the approximation ignores strata and balancing
 constraints, see \code{\link[=balanced_wor]{balanced_wor()}}. A cube design of random size,
 drawn with strata whose \code{pik} do not sum to whole numbers, has no
@@ -140,7 +141,7 @@ as one stratum or stage at a time. \code{sample} takes the place of
 An exact joint describes the design that is drawn, and a draw cannot
 always meet \code{pik} exactly. \code{cps} meets it to its calibration tolerance
 (see \code{\link[=unequal_prob_wor]{unequal_prob_wor()}}), and \code{sampford}, \code{systematic} and \code{brewer}
-with two draws to the rounding of \code{sum(pik)}. For these methods the
+where it is exact to the rounding of \code{sum(pik)}. For these methods the
 diagonal holds the first-order inclusion probabilities the design
 realizes, not \code{pik}. The pairs of each row then sum to
 \eqn{(n - 1)} times its diagonal entry, and \code{\link[=sampling_cov]{sampling_cov()}}, which
