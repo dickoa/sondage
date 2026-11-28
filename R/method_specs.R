@@ -13,8 +13,15 @@
 # size forces. Every built-in entry states all three, so the resolver needs
 # no default and a missing field shows in the spec snapshot test.
 .variance_families <- c(
-  "srs", "pps_brewer", "poisson", "wr", "unsupported",
-  "systematic", "balanced", "spatial", "pmr"
+  "srs",
+  "pps_brewer",
+  "poisson",
+  "wr",
+  "unsupported",
+  "systematic",
+  "balanced",
+  "spatial",
+  "pmr"
 )
 .joint_probabilities <- c("exact", "approximate", "simulated", "none")
 .joint_zeros <- c("none", "possible", "unknown")
@@ -314,7 +321,7 @@
 #' those with `pik` exactly 1, which the sampler takes first, and units at
 #' exactly 0 never enter. No other value counts as resolved, and the
 #' `eps` argument of [joint_inclusion_prob()] plays no part in the rule.
-#' The rule is part of the package's contract, and its tests pin it. A
+#' The rule is part of the package's contract with tests to pin it. A
 #' later version may return the exact joint probabilities on more
 #' designs, and will not return them on fewer, so code that applies the
 #' rule of an earlier version never takes an approximate matrix for an
