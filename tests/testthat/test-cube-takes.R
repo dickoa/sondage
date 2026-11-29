@@ -34,6 +34,79 @@ wor_counts <- function(s, N) {
   apply(as.matrix(s$sample), 2, tabulate, nbins = N)
 }
 
+## Batch sizes come from the validated sum
+
+# The native batches size their output from the integer that the
+# whole-sum check returns, and every route reports against that integer
+test_that("native balanced WOR batches use the supplied sample size", {
+  pik <- rep(0.5, 8)
+  strata <- rep(1:2, each = 4)
+  spread <- matrix(as.double(seq_along(pik)), ncol = 1L)
+  empty <- matrix(numeric(0), nrow = length(pik), ncol = 0L)
+  eps <- 1e-10
+  nrep <- 2L
+  draws <- list(
+    cube = function(n) {
+      .Call(sondage:::C_cube_batch, pik, pik, empty, numeric(0), eps, nrep, n)
+    },
+    stratified_cube = function(n) {
+      .Call(sondage:::C_cube_stratified_batch, pik, empty, strata, eps, nrep, n)
+    },
+    lpm2 = function(n) {
+      .Call(sondage:::C_lpm2_batch, pik, spread, eps, nrep, n)
+    },
+    scps = function(n) {
+      .Call(sondage:::C_scps_batch, pik, spread, eps, nrep, n)
+    }
+  )
+
+  set.seed(4)
+  for (method in names(draws)) {
+    draw <- draws[[method]]
+    valid <- draw(4L)
+    expect_identical(dim(valid), c(4L, nrep), info = method)
+    expect_null(attr(valid, "bad_size", exact = TRUE), info = method)
+    for (n in c(3L, 5L)) {
+      bad <- draw(n)
+      expect_identical(dim(bad), c(n, nrep), info = method)
+      expect_identical(
+        attr(bad, "bad_size", exact = TRUE),
+        c(1L, 4L),
+        info = method
+      )
+    }
+    # The size must be one non-negative integer, never coerced
+    for (n in list(3.5, 4, "4", c(4L, 4L), integer(0), NA_integer_, -1L)) {
+      expect_error(draw(n), "one non-negative integer", info = method)
+    }
+  }
+})
+
+test_that("balanced draws report mismatches against the validated size", {
+  local_mocked_bindings(
+    .check_whole_sum = function(x, name, tol = NULL) 3L,
+    .package = "sondage"
+  )
+  pik <- rep(0.5, 8)
+  strata <- rep(1:2, each = 4)
+  spread <- matrix(seq_along(pik), ncol = 1L)
+  draws <- list(
+    function() balanced_wor(pik, nrep = 2L),
+    function() balanced_wor(pik, strata = strata, nrep = 2L),
+    function() balanced_wor(pik, spread = spread, method = "lpm2", nrep = 2L),
+    function() balanced_wor(pik, spread = spread, method = "scps", nrep = 2L),
+    function() balanced_wr(pik, strata = strata, nrep = 2L)
+  )
+
+  set.seed(5)
+  for (draw in draws) {
+    err <- expect_error(draw(), class = "sondage_error_invalid_sample")
+    expect_identical(err$replicate, 1L)
+    expect_identical(err$expected, 3L)
+    expect_identical(err$realized, 4L)
+  }
+})
+
 ## Every path
 
 test_that("no cube path returns a draw that misses its takes", {

@@ -108,7 +108,8 @@ check_takes <- function(drawn, chance, strata, wr = FALSE) {
     if (!is.null(strata)) sondage:::.strata_labels(strata),
     whole,
     1e-10,
-    wr = wr
+    wr = wr,
+    n = as.integer(round(sum(chance)))
   )
 }
 
@@ -335,7 +336,8 @@ test_that("more cells than an integer holds are checked without a table", {
       as.character(seq_len(H)),
       rep(TRUE, H),
       1e-10,
-      wr = FALSE
+      wr = FALSE,
+      n = 1L
     )
   )
   drawn[1L, 37L] <- 2L
@@ -347,7 +349,8 @@ test_that("more cells than an integer holds are checked without a table", {
       as.character(seq_len(H)),
       rep(TRUE, H),
       1e-10,
-      wr = FALSE
+      wr = FALSE,
+      n = 1L
     ),
     class = "sondage_error_invalid_sample"
   )

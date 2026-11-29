@@ -4,24 +4,53 @@
 #include <float.h>
 #include <math.h>
 
-/*
- * Sum of x by compensated (Neumaier) summation, accurate to about one
- * rounding whatever the length. R's sum() accumulates in long double,
- * which is a 64-bit double on some platforms (arm64), where a plain
- * running sum of 100,000 values of 0.7 misses 70,000 by 1.3e-7.
- */
+/* Shared Neumaier accumulation for whole-pool and per-stratum sums. */
 static inline void sum_add(double *s, double *c, double v) {
     const double t = *s + v;
     *c += (fabs(*s) >= fabs(v)) ? (*s - t) + v : (v - t) + *s;
     *s = t;
 }
 
+/* Sum of x by compensated summation, the same on every platform */
 SEXP C_sum_compensated(SEXP x) {
     const double *v = REAL(x);
     const R_xlen_t n = XLENGTH(x);
     double s = 0.0, c = 0.0;
     for (R_xlen_t i = 0; i < n; i++) sum_add(&s, &c, v[i]);
     return ScalarReal(R_FINITE(s) ? s + c : s);
+}
+
+/*
+ * Compensated sum of x within each stratum. codes are dense, 1 to H, and
+ * the result has one entry per code, in code order.
+ */
+SEXP C_stratum_sums(SEXP x, SEXP codes, SEXP n_strata) {
+    const R_xlen_t n = XLENGTH(x);
+    const int H = asInteger(n_strata);
+    if (XLENGTH(codes) != n) {
+        error("'codes' must have the length of 'x'");
+    }
+    if (H == NA_INTEGER || H < 0) {
+        error("the number of strata must be a non-negative integer");
+    }
+    const double *v = REAL(x);
+    const int *g = INTEGER(codes);
+    for (R_xlen_t i = 0; i < n; i++) {
+        if (g[i] == NA_INTEGER || g[i] < 1 || g[i] > H) {
+            error("stratum code %d is outside 1 to %d", g[i], H);
+        }
+    }
+
+    SEXP res = PROTECT(allocVector(REALSXP, H));
+    double *s = REAL(res);
+    double *c = (double *) R_alloc((size_t) (H > 0 ? H : 1), sizeof(double));
+    for (int h = 0; h < H; h++) s[h] = c[h] = 0.0;
+    for (R_xlen_t i = 0; i < n; i++) sum_add(&s[g[i] - 1], &c[g[i] - 1], v[i]);
+    for (int h = 0; h < H; h++) {
+        if (R_FINITE(s[h])) s[h] += c[h];
+    }
+    UNPROTECT(1);
+    return res;
 }
 
 /* A chance this close below 1 is 1 up to the rounding of the scaling */

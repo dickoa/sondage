@@ -1270,20 +1270,17 @@ SEXP C_cube(SEXP prob_sexp, SEXP X_sexp, SEXP B_sexp, SEXP r_sexp,
 }
 
 SEXP C_cube_batch(SEXP prob_sexp, SEXP X_sexp, SEXP B_sexp, SEXP r_sexp,
-                  SEXP eps_sexp, SEXP nrep_sexp) {
+                  SEXP eps_sexp, SEXP nrep_sexp, SEXP n_sexp) {
     const int N = length(prob_sexp);
     int p = 0;
     cube_check_X_dim(X_sexp, N, &p);
     const int q = cube_check_bounds(B_sexp, r_sexp, N);
 
     const int nrep = INTEGER(nrep_sexp)[0];
+    const int n_target = sampling_batch_size(n_sexp);
     const double eps = asReal(eps_sexp);
     const double *prob = REAL(prob_sexp);
     const double *X = REAL(X_sexp);
-
-    double n_sum = 0.0;
-    for (int i = 0; i < N; i++) n_sum += prob[i];
-    const int n_target = (int)(n_sum + 0.5);
 
     SEXP result = PROTECT(allocMatrix(INTSXP, n_target, nrep));
     int bad[2] = {0, 0};
@@ -1555,7 +1552,7 @@ SEXP C_cube_stratified(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
 }
 
 SEXP C_cube_stratified_batch(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
-                             SEXP eps_sexp, SEXP nrep_sexp) {
+                             SEXP eps_sexp, SEXP nrep_sexp, SEXP n_sexp) {
     const int N = length(prob_sexp);
     int p_orig = 0;
     cube_check_X_dim(X_sexp, N, &p_orig);
@@ -1566,15 +1563,12 @@ SEXP C_cube_stratified_batch(SEXP prob_sexp, SEXP X_sexp, SEXP strata_sexp,
     }
 
     const int nrep = INTEGER(nrep_sexp)[0];
+    const int n_target = sampling_batch_size(n_sexp);
     const double eps = asReal(eps_sexp);
     const double *prob = REAL(prob_sexp);
     const double *X = REAL(X_sexp);
     const int *strata = INTEGER(strata_sexp);
     const int n_strata = cube_strata_nlevels(strata, N);
-
-    double n_sum = 0.0;
-    for (int i = 0; i < N; i++) n_sum += prob[i];
-    const int n_target = (int)(n_sum + 0.5);
 
     SEXP result = PROTECT(allocMatrix(INTSXP, n_target, nrep));
     int bad[2] = {0, 0};

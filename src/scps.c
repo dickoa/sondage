@@ -591,18 +591,15 @@ SEXP C_scps(SEXP pik_sexp, SEXP spread_sexp, SEXP eps_sexp, SEXP prn_sexp) {
 }
 
 SEXP C_scps_batch(SEXP pik_sexp, SEXP spread_sexp, SEXP eps_sexp,
-                  SEXP nrep_sexp) {
+                  SEXP nrep_sexp, SEXP n_sexp) {
     const int N = length(pik_sexp);
     const int d = spatial_check_spread(spread_sexp, N);
 
     const int nrep = INTEGER(nrep_sexp)[0];
+    const int n_target = sampling_batch_size(n_sexp);
     const double eps = asReal(eps_sexp);
     const double *pik = REAL(pik_sexp);
     const double *spread = REAL(spread_sexp);
-
-    double total = 0.0;
-    for (int i = 0; i < N; i++) total += pik[i];
-    const int n_target = (int)(total + 0.5);
 
     SEXP result = PROTECT(allocMatrix(INTSXP, n_target, nrep));
     int *out = INTEGER(result);

@@ -227,19 +227,16 @@ SEXP C_lpm2(SEXP pik_sexp, SEXP z_sexp, SEXP eps_sexp) {
   return result;
 }
 
-SEXP C_lpm2_batch(SEXP pik_sexp, SEXP z_sexp, SEXP eps_sexp, SEXP nrep_sexp) {
+SEXP C_lpm2_batch(SEXP pik_sexp, SEXP z_sexp, SEXP eps_sexp,
+                  SEXP nrep_sexp, SEXP n_sexp) {
   const int N = length(pik_sexp);
   const int d = spatial_check_spread(z_sexp, N);
 
   const int nrep = INTEGER(nrep_sexp)[0];
+  const int n_target = sampling_batch_size(n_sexp);
   const double eps = asReal(eps_sexp);
   const double *pik = REAL(pik_sexp);
   const double *z = REAL(z_sexp);
-
-  double n_sum = 0.0;
-  for (int i = 0; i < N; i++)
-    n_sum += pik[i];
-  const int n_target = (int)(n_sum + 0.5);
 
   SEXP result = PROTECT(allocMatrix(INTSXP, n_target, nrep));
   int *res = INTEGER(result);

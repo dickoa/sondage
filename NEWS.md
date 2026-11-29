@@ -156,6 +156,15 @@ Changes since 0.15.0, the previous CRAN release.
   double on macOS arm64, where 100,000 values of 0.7 miss 70,000 by 1.3e-7
   and the frame was refused. The sum is now compensated.
 
+* The stratum sums of `balanced_wor()` and `balanced_wr()` with `strata`
+  are compensated in the same way, as are those of registered balanced
+  methods. On macOS arm64, two strata of 30,000 units at 0.1 missed 3,000
+  each by more than the tolerance, so the draw warned that the stratum
+  sizes were not whole and returned a design with `fixed_size = FALSE`.
+  The bounds on the take of a stratum without a whole sum also came from
+  an uncompensated sum, so a stratum summing just above 3,000 could be
+  held to 2,999 or 3,000 instead of 3,000 or 3,001.
+
 * `equal_prob_wor()` and `equal_prob_wr()` refuse a size that rounds to 0
   for a fixed-size method. `n = 1e-9` is within the whole-number tolerance
   of 0 and returned an empty sample.

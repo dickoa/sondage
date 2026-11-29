@@ -273,7 +273,8 @@ balanced_wr <- function(
     if (!is.null(strata)) .strata_labels(strata),
     whole,
     eps,
-    wr = TRUE
+    wr = TRUE,
+    n = n
   )
   diag <- .cube_balance(drawn, X)
   counts <- diag$sample

@@ -822,7 +822,7 @@ unregister_method <- function(name) {
 .stratum_takes <- function(pik, strata, labels) {
   list(
     strata = strata,
-    take = as.integer(round(as.numeric(rowsum(pik, strata, reorder = TRUE)))),
+    take = as.integer(round(.stratum_sums(pik, strata, length(labels)))),
     labels = labels
   )
 }
@@ -1097,7 +1097,8 @@ unregister_method <- function(name) {
     supports_prn = reg$supports_prn
   )
 
-  .check_pik(pik, fixed_size = reg$fixed_size)
+  .check_pik(pik)
+  n <- if (reg$fixed_size) .check_whole_sum(pik, "pik")
   N <- length(pik)
   if (!is.null(prn)) {
     .check_prn(prn, N)
@@ -1157,8 +1158,10 @@ unregister_method <- function(name) {
     }
   }
 
-  # Keyed on the registration, and rounded: sum(pik) may carry a residue
-  n <- if (reg$fixed_size) as.integer(round(sum(pik))) else sum(pik)
+  # The callback's target is keyed on the registration.
+  if (!reg$fixed_size) {
+    n <- sum(pik)
+  }
 
   # Optional design inputs are passed only when supplied, so minimal
   # sample_fn signatures (pik, n, aux, ...) keep working.

@@ -488,8 +488,9 @@ balanced_wor <- function(
         call. = FALSE
       )
     }
-    .check_pik(pik, fixed_size = TRUE)
-    return(.spatial_wor(pik, spread, method, nrep = nrep, prn = prn, ...))
+    .check_pik(pik)
+    n <- .check_whole_sum(pik, "pik")
+    return(.spatial_wor(pik, n, spread, method, nrep = nrep, prn = prn, ...))
   }
 
   if (!is.null(spread)) {
@@ -509,12 +510,13 @@ balanced_wor <- function(
     )
   }
 
-  .check_pik(pik, fixed_size = TRUE)
+  .check_pik(pik)
+  n <- .check_whole_sum(pik, "pik")
 
   if (nrep == 1L) {
-    .cube_sample(pik, aux = aux, strata = strata, bounds = bounds, ...)
+    .cube_sample(pik, n, aux = aux, strata = strata, bounds = bounds, ...)
   } else {
-    .batch_balanced_wor(pik, aux, strata, bounds, method, nrep, ...)
+    .batch_balanced_wor(pik, n, aux, strata, bounds, nrep, ...)
   }
 }
 
@@ -523,19 +525,19 @@ balanced_wor <- function(
 #' @noRd
 .spatial_draw_fns <- list(
   lpm2 = list(
-    single = function(pik, spread, eps, nrep) {
+    single = function(pik, spread, eps) {
       .Call(C_lpm2, pik, spread, eps)
     },
-    batch = function(pik, spread, eps, nrep) {
-      .Call(C_lpm2_batch, pik, spread, eps, nrep)
+    batch = function(pik, spread, eps, nrep, n) {
+      .Call(C_lpm2_batch, pik, spread, eps, nrep, n)
     }
   ),
   scps = list(
-    single = function(pik, spread, eps, nrep, prn = NULL) {
+    single = function(pik, spread, eps, prn = NULL) {
       .Call(C_scps, pik, spread, eps, prn)
     },
-    batch = function(pik, spread, eps, nrep) {
-      .Call(C_scps_batch, pik, spread, eps, nrep)
+    batch = function(pik, spread, eps, nrep, n) {
+      .Call(C_scps_batch, pik, spread, eps, nrep, n)
     }
   )
 )
@@ -543,6 +545,7 @@ balanced_wor <- function(
 #' @noRd
 .spatial_wor <- function(
   pik,
+  n,
   spread,
   method,
   nrep = 1L,
@@ -559,16 +562,14 @@ balanced_wor <- function(
   }
   spread <- .scale_spread(spread)
   attr(spread, "exp2") <- NULL
-  n <- as.integer(round(sum(pik)))
   draw <- .spatial_draw_fns[[method]][[
     if (nrep == 1L) "single" else "batch"
   ]]
-  draw_args <- list(
-    as.double(pik),
-    spread,
-    as.double(eps),
-    as.integer(nrep)
-  )
+  draw_args <- list(as.double(pik), spread, as.double(eps))
+  if (nrep > 1L) {
+    draw_args$nrep <- as.integer(nrep)
+    draw_args$n <- n
+  }
   # prn reaches only methods whose spec allows it (checked upstream), and
   # never a batch draw (prn with nrep > 1 is rejected upstream).
   if (!is.null(prn)) {
@@ -623,6 +624,7 @@ balanced_wor <- function(
 #' @noRd
 .cube_sample <- function(
   pik,
+  n,
   aux = NULL,
   strata = NULL,
   bounds = NULL,
@@ -690,14 +692,15 @@ balanced_wor <- function(
     if (!is.null(strata)) .strata_labels(strata),
     whole,
     eps,
-    wr = FALSE
+    wr = FALSE,
+    n = n
   )
   drawn <- .cube_balance(idx, X)
 
   out <- .new_wor_sample(
     sample = drawn$sample,
     pik = pik,
-    n = ifelse(strata_fixed, as.integer(round(sum(pik))), sum(pik)),
+    n = if (strata_fixed) n else sum(pik),
     N = N,
     method = "cube",
     fixed_size = strata_fixed,
@@ -742,6 +745,7 @@ balanced_wor <- function(
 #' @param labels The caller's stratum labels in code order.
 #' @param whole `TRUE` without strata, else the per-stratum result of
 #'   `.check_stratum_sizes()`.
+#' @param n The whole-pool size returned by input validation.
 #' @noRd
 .check_cube_takes <- function(
   drawn,
@@ -750,7 +754,8 @@ balanced_wor <- function(
   labels,
   whole,
   eps,
-  wr
+  wr,
+  n
 ) {
   noun <- if (wr) "hits" else "units"
   fail <- function(replicate, detail, data) {
@@ -771,7 +776,6 @@ balanced_wor <- function(
       call. = FALSE
     )
   }
-  n <- as.integer(round(sum(chance)))
   bad <- attr(drawn, "bad_size", exact = TRUE)
   if (!is.null(bad)) {
     fail(
@@ -817,7 +821,7 @@ balanced_wor <- function(
     return(invisible(drawn))
   }
   H <- length(labels)
-  sums <- as.numeric(rowsum(chance, strata_int, reorder = TRUE))
+  sums <- .stratum_sums(chance, strata_int, H)
   lo <- ifelse(whole, round(sums), floor(sums))
   hi <- ifelse(whole, round(sums), ceiling(sums))
   # Takes of the replicates `first`, `first + 1`, ..., one column each
@@ -1582,6 +1586,18 @@ balanced_wor <- function(
   list(codes = match(values, u), labels = as.character(u))
 }
 
+#' Compensated sum of `x` within each stratum
+#'
+#' The sums do not depend on the platform's `sum()`, which adds in 64-bit
+#' doubles on some platforms. `x` may be integer.
+#'
+#' @param codes Dense stratum codes, 1 to `H`.
+#' @return A double vector of length `H`, in code order.
+#' @noRd
+.stratum_sums <- function(x, codes, H) {
+  .Call(C_stratum_sums, as.double(x), as.integer(codes), as.integer(H))
+}
+
 #' Labels of the dense stratum codes, in code order
 #' @noRd
 .strata_labels <- function(strata) {
@@ -1595,7 +1611,7 @@ balanced_wor <- function(
 #'
 #' A stratum sum counts as whole within the tolerance `.check_whole_sum()`
 #' applies to the whole of `pik`, scaled by the stratum's own count and
-#' sum.
+#' sum. The sums are compensated, as there.
 #'
 #' @param what `"pik"` or `"hits"`, the name the warning uses.
 #' @return A logical vector, one entry per stratum in code order (the
@@ -1605,9 +1621,10 @@ balanced_wor <- function(
 #' @noRd
 .check_stratum_sizes <- function(pik, strata, tol = NULL, what = "pik") {
   coded <- .strata_codes(strata)
-  stratum_sums <- tapply(pik, coded$codes, sum)
+  H <- length(coded$labels)
+  stratum_sums <- .stratum_sums(pik, coded$codes, H)
   if (is.null(tol)) {
-    counts <- tapply(pik, coded$codes, length)
+    counts <- tabulate(coded$codes, nbins = H)
     tol <- pmax(1e-10, 64 * .Machine$double.eps * (counts + abs(stratum_sums)))
   }
   not_int <- abs(stratum_sums - round(stratum_sums)) > tol
@@ -1633,9 +1650,8 @@ balanced_wor <- function(
 }
 
 #' @noRd
-.batch_balanced_wor <- function(pik, aux, strata, bounds, method, nrep, ...) {
+.batch_balanced_wor <- function(pik, n, aux, strata, bounds, nrep, ...) {
   N <- length(pik)
-  n <- sum(pik)
   dots <- list(...)
   options <- .check_cube_options(
     pik,
@@ -1665,7 +1681,8 @@ balanced_wor <- function(
       ineq$B,
       ineq$r,
       as.double(eps),
-      as.integer(nrep)
+      as.integer(nrep),
+      n
     )
     sample_data <- .warn_relaxed_bounds(sample_data, nrep = nrep)
     whole <- TRUE
@@ -1691,7 +1708,8 @@ balanced_wor <- function(
         X,
         strata_int,
         as.double(eps),
-        as.integer(nrep)
+        as.integer(nrep),
+        n
       )
     } else {
       sample_data <- vector("list", nrep)
@@ -1714,14 +1732,15 @@ balanced_wor <- function(
     if (!is.null(strata)) .strata_labels(strata),
     whole,
     eps,
-    wr = FALSE
+    wr = FALSE,
+    n = n
   )
   drawn <- .cube_balance(sample_data, X)
 
   out <- .new_wor_sample(
     sample = drawn$sample,
     pik = pik,
-    n = if (fixed_size) as.integer(round(n)) else n,
+    n = if (fixed_size) n else sum(pik),
     N = N,
     method = "cube",
     fixed_size = fixed_size,
