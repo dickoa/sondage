@@ -10,7 +10,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-# sondage
+# sondage <img src="man/figures/sondage_logo.png" align="right" width="140" alt="sondage hex sticker" />
 
 <!-- badges: start -->
 [![CRAN status](https://www.r-pkg.org/badges/version/sondage)](https://CRAN.R-project.org/package=sondage)
