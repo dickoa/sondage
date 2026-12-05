@@ -13,10 +13,10 @@ All \code{sondage_sample} objects contain:
 \describe{
 \item{\verb{$sample}}{Sample indices (integer vector, or matrix/list
 when \code{nrep > 1}). Built-in without-replacement methods return the
-indices in ascending order, except \code{equal_prob_wor(method = "srs")},
-which keeps the order drawn by \code{\link[=sample.int]{sample.int()}}. With-replacement
-methods and registered methods keep the order in which their
-sampler returns the units.}
+indices in ascending order, except \code{equal_prob_wor(method = "srs")}
+without \code{prn}, which keeps the order drawn by \code{\link[=sample.int]{sample.int()}}.
+With-replacement methods and registered methods keep the order in
+which their sampler returns the units.}
 \item{\verb{$n}}{Sample size. For designs with \verb{$fixed_size = TRUE}, an
 integer equal to the realized sample size. For random-size designs
 (\verb{$fixed_size = FALSE}), a double equal to the expected sample size:

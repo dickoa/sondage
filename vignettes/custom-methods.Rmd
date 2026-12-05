@@ -518,7 +518,7 @@ strategies:
    Poisson, rejective, and successive sampling theory, each with
    different accuracy and computation trade-offs. Any function that
    accepts `(pik, sample_idx = NULL, ...)` and returns a symmetric
-   matrix is a valid `joint_fn`.
+   matrix whose diagonal is `pik` is a valid `joint_fn`.
 
 5. Monte Carlo estimation, which resamples $B$ times and estimates
    $\hat{\pi}_{ij} = B^{-1} \sum_{b=1}^B I(i \in S_b)\, I(j \in S_b)$.
@@ -533,9 +533,9 @@ mc_joint <- function(pik, sample_idx = NULL, ..., B = 5000) {
     s <- my_sampler(pik, n = n)
     co[s, s] <- co[s, s] + 1
   }
-  # The diagonal of co / B estimates pik from the same draws. When the
-  # design gives pik exactly, diag(pikl) <- pik replaces the estimate.
   pikl <- co / B
+  # The diagonal of co / B only estimates pik, and the contract asks for pik
+  diag(pikl) <- pik
   if (!is.null(sample_idx)) {
     pikl <- pikl[sample_idx, sample_idx, drop = FALSE]
   }

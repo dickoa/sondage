@@ -38,10 +38,10 @@ and has exact joint inclusion probabilities. A native C kernel
 combines the fast rejection construction with
 \enc{Grafström}{Grafstrom}'s non-rejective conditional-Poisson
 fallback and draws the smaller of the sample and its complement.
-Typical O(N + n), and O(Nn) in the fallback.}
+Typical O(N + n log N), and O(Nn) in the fallback.}
 \item{\code{"brewer"}}{Brewer's (1975) draw-by-draw method. Fixed
-size. Joint probabilities are exact when two draws remain after
-the units with \code{pik = 1} and on small frames (20 units below 1,
+size. Joint probabilities are exact when at most two draws remain
+after the units with \code{pik = 1} and on small frames (20 units below 1,
 or more with few draws), and use the high-entropy approximation
 otherwise (see \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}). O(Nn).}
 \item{\code{"systematic"}}{Systematic PPS. Fixed size, exact joint

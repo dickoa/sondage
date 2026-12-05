@@ -37,6 +37,12 @@ Changes since 0.15.0, the previous CRAN release.
   constraints the landing moved without enforcing, for each replicate, and
   the number of units the landing decided. Draws are unchanged.
 
+* `equal_prob_wor(method = "srs")` accepts `prn`. The sample is the `n`
+  units with the smallest permanent random numbers, so samples drawn with
+  the same PRNs are nested in `n`. The design stays simple random
+  sampling when the PRNs are independent uniform draws. `method_spec("srs", dispatcher = "equal_prob_wor")$supports_prn`
+  is now `TRUE`.
+
 * `joint_inclusion_prob()` and `joint_expected_hits()` accept a numeric
   vector of inclusion probabilities or expected hits with `method`, and
   optionally `sample`, the units whose submatrix is wanted, in the order
@@ -62,8 +68,8 @@ Changes since 0.15.0, the previous CRAN release.
   now states this property of it.
 
 * `joint_inclusion_prob()` and `sampling_cov()` are exact for
-  `method = "brewer"` when two draws remain after the units with
-  `pik = 1`. The joint probabilities of Brewer's two-unit procedure have a
+  `method = "brewer"` when at most two draws remain after the units with
+  `pik = 1`. With one draw no two of the other units occur together. The joint probabilities of Brewer's two-unit procedure have a
   closed form and equal those of Sampford's method at `n = 2` (Brewer,
   1975). The high-entropy approximation used before was off by up to 710%
   on a pair of a six-unit frame.
@@ -99,6 +105,16 @@ Changes since 0.15.0, the previous CRAN release.
   an empty vector in `expected_hits()`, which returned `numeric(0)`.
 
 ## Bug fixes
+
+* The high-entropy joint probabilities, used by `"brewer"`, `"sps"`,
+  `"pareto"` and the cube and by `he_jip()` and `hajek_jip()`, no longer
+  take a unit with `pik >= 1 - eps` as certain when at most one draw is
+  left to the units below 1. Two such units never occur together, and
+  `pi_12` was `1e-7` instead of 0 on `c(1e-7, 1 - 1e-7)`.
+
+* `sampling_cov()` uses a `joint_inclusion_prob()` or
+  `joint_expected_hits()` method that the caller defines for a subclass
+  inside a function or `local()`. It used the built-in joint before.
 
 * `inclusion_prob()` and `expected_hits()` return a whole number when the
   chance of a unit is one in exact arithmetic, such as a unit whose size

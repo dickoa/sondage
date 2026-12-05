@@ -33,8 +33,9 @@
 #' for designs that are close to maximum entropy, which includes
 #' most common unequal-probability without-replacement designs:
 #' Brewer, Sampford, \enc{Tillé}{Tille}, SPS, Pareto, cube, and CPS itself.
-#' It is exact for none of them. With a `pik` near 1 it can be far off
-#' without a marginal defect warning, and it can give
+#' It is not exact for them in general, although equal `pik` give the
+#' exact matrix of simple random sampling. With a `pik` near 1 it can be
+#' far off without a marginal defect warning, and it can give
 #' `pi_ij > pi_i pi_j` for a pair of units with large `pik`, so a
 #' Sen-Yates-Grundy variance estimate built on it can be negative.
 #'
@@ -201,8 +202,9 @@ hajek_jip <- function(pik, sample = NULL, eps = 1e-6, sample_idx = NULL, ...) {
 #' @noRd
 .hajek_jip_matrix <- function(pik, sample_idx, eps) {
   N <- length(pik)
-  cert <- which(pik >= 1 - eps)
-  valid <- which(pik > eps & pik < 1 - eps)
+  hi <- .he_certain_from(pik, eps)
+  cert <- which(pik >= hi)
+  valid <- which(pik > eps & pik < hi)
 
   if (!is.null(sample_idx)) {
     ns <- length(sample_idx)
@@ -230,7 +232,7 @@ hajek_jip <- function(pik, sample = NULL, eps = 1e-6, sample_idx = NULL, ...) {
   }
 
   if (!is.null(sample_idx)) {
-    valid_s <- which(pik_out > eps & pik_out < 1 - eps)
+    valid_s <- which(pik_out > eps & pik_out < hi)
   } else {
     valid_s <- valid
   }

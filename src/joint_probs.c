@@ -1927,10 +1927,17 @@ SEXP C_high_entropy_jip(SEXP pik_sexp, SEXP eps_sexp) {
         pikl[(size_t)k * N_full + k] = pik_full[k];
     }
 
+    /* With one draw left to the units below 1, none of them is certain */
+    double n_open = 0.0;
+    for (int k = 0; k < N_full; k++) {
+        if (pik_full[k] > 0.0 && pik_full[k] < 1.0) n_open += pik_full[k];
+    }
+    const double hi = (n_open <= 1.0 + eps) ? 1.0 : 1.0 - eps;
+
     /* Certainty units: pi_ij is the smaller probability of the pair, so
      * two near-certainty units do not depend on the processing order. */
     for (int k = 0; k < N_full; k++) {
-        if (pik_full[k] >= 1.0 - eps) {
+        if (pik_full[k] >= hi) {
             for (int l = 0; l < N_full; l++) {
                 const double v = fmin(pik_full[k], pik_full[l]);
                 pikl[(size_t)k * N_full + l] = v;
@@ -1942,7 +1949,7 @@ SEXP C_high_entropy_jip(SEXP pik_sexp, SEXP eps_sexp) {
     /* Count valid (non-certainty, non-zero) units */
     int N_valid = 0;
     for (int k = 0; k < N_full; k++) {
-        if (pik_full[k] > eps && pik_full[k] < 1.0 - eps) {
+        if (pik_full[k] > eps && pik_full[k] < hi) {
             N_valid++;
         }
     }
@@ -1960,7 +1967,7 @@ SEXP C_high_entropy_jip(SEXP pik_sexp, SEXP eps_sexp) {
     double n = 0.0;
     double sum_pik2 = 0.0;
     for (int k = 0; k < N_full; k++) {
-        if (pik_full[k] > eps && pik_full[k] < 1.0 - eps) {
+        if (pik_full[k] > eps && pik_full[k] < hi) {
             valid_idx[j] = k;
             pik_valid[j] = pik_full[k];
             n += pik_full[k];

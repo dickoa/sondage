@@ -251,12 +251,13 @@ test_that("built-in WR methods reject prn", {
 test_that("unsupported equal_prob_wor methods reject prn", {
   prn <- runif(10)
   expect_error(
-    equal_prob_wor(10, 3, method = "srs", prn = prn),
-    "method 'srs' does not support 'prn'"
+    equal_prob_wor(10, 3, method = "systematic", prn = prn),
+    "method 'systematic' does not support 'prn'"
   )
   expect_error(
     equal_prob_wor(10, 3, method = "systematic", prn = prn),
-    "method 'systematic' does not support 'prn'"
+    "supported by 'srs', 'bernoulli'",
+    fixed = TRUE
   )
 })
 

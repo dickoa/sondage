@@ -16,11 +16,13 @@ test_that("WOR spec table has correct PRN capabilities", {
 test_that("WR spec table has correct PRN capabilities", {
   expect_false(.method_supports_prn("chromy", "wr"))
   expect_false(.method_supports_prn("multinomial", "wr"))
+  expect_false(.method_supports_prn("systematic_mr", "wr"))
 })
 
 test_that("EP WOR spec table has correct PRN capabilities", {
   expect_true(.method_supports_prn("bernoulli", "ep_wor"))
-  expect_false(.method_supports_prn("srs", "ep_wor"))
+  # srs takes prn: the n smallest PRNs form an SRSWOR sample
+  expect_true(.method_supports_prn("srs", "ep_wor"))
   expect_false(.method_supports_prn("systematic", "ep_wor"))
 })
 
@@ -37,6 +39,7 @@ test_that("fixed_size is correct for WOR methods", {
 test_that("fixed_size is correct for WR methods", {
   expect_true(.method_is_fixed_size("chromy", "wr"))
   expect_true(.method_is_fixed_size("multinomial", "wr"))
+  expect_true(.method_is_fixed_size("systematic_mr", "wr"))
 })
 
 test_that("fixed_size is correct for EP WOR methods", {
@@ -133,12 +136,14 @@ test_that("method_spec returns correct metadata for EP methods", {
   expect_equal(wor$type, "wor")
   expect_true(wor$fixed_size)
   expect_equal(wor$variance_family, "srs")
+  expect_true(wor$supports_prn)
 
   wr <- method_spec("srs", dispatcher = "equal_prob_wr")
   expect_equal(wr$dispatcher, "equal_prob_wr")
   expect_equal(wr$type, "wr")
   expect_true(wr$fixed_size)
   expect_equal(wr$variance_family, "wr")
+  expect_false(wr$supports_prn)
 
   spec <- method_spec("bernoulli")
   expect_equal(spec$dispatcher, "equal_prob_wor")
@@ -333,7 +338,8 @@ test_that("all built-in variance families are in the allowed set", {
     sondage:::.wr_specs,
     sondage:::.ep_wor_specs,
     sondage:::.ep_wr_specs,
-    sondage:::.balanced_specs
+    sondage:::.balanced_specs,
+    sondage:::.balanced_wr_specs
   )
   # By position, since "srs" and "systematic" appear twice
   for (i in seq_along(all_specs)) {

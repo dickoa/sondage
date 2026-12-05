@@ -567,3 +567,66 @@ test_that("full and sampled high-entropy joints agree at the pole", {
     tolerance = 1e-14
   )
 })
+
+## One draw left to the units below 1
+##
+## The high-entropy routines took a unit with pik >= 1 - eps as certain,
+## and gave it pi_kl = min(pi_k, pi_l). With one draw left to the units
+## below 1, no two of them occur together, so pi_12 = 1e-7 on
+## c(1e-7, 1 - 1e-7) was wrong, and sampling_cov() turned the negative
+## covariance -1e-7 into +1e-14.
+
+test_that("no two units below 1 are joined when one draw is left", {
+  frames <- list(
+    c(1e-7, 1 - 1e-7),
+    c(1, 1e-7, 1 - 1e-7),
+    c(2e-7, 3e-7, 1 - 5e-7, 1, 0)
+  )
+  seen <- character(0)
+  for (pik in frames) {
+    below <- which(pik > 0 & pik < 1)
+    cert <- which(pik >= 1)
+    for (method in c("brewer", "sps", "pareto", "cube")) {
+      J <- joint_inclusion_prob(pik, method = method)
+      expect_identical(
+        unname(J[below, below][upper.tri(diag(length(below)))]),
+        rep(0, choose(length(below), 2))
+      )
+      # A unit at 1 pairs with the other unit's marginal
+      if (length(cert)) {
+        expect_equal(
+          unname(J[cert[1], below]),
+          unname(diag(J)[below]),
+          tolerance = 0
+        )
+      }
+      seen <- c(seen, method)
+    }
+    # The row sums behind the defect warning are those of the matrix
+    expect_equal(
+      unname(sondage:::.he_row_sums(pik, 1e-6)),
+      unname(rowSums(he_jip(pik))),
+      tolerance = 1e-15
+    )
+    for (f in list(he_jip, hajek_jip)) {
+      J <- f(pik)
+      expect_identical(
+        unname(J[below, below][upper.tri(diag(length(below)))]),
+        rep(0, choose(length(below), 2))
+      )
+      Js <- f(pik, sample = below)
+      expect_identical(
+        unname(Js[upper.tri(Js)]),
+        rep(0, choose(length(below), 2))
+      )
+    }
+  }
+  expect_setequal(seen, c("brewer", "sps", "pareto", "cube"))
+  # The covariance of the two units is -pi_1 pi_2, and no defect is reported
+  s <- unequal_prob_wor(c(1e-7, 1 - 1e-7), method = "sps")
+  expect_no_warning(V <- sampling_cov(s))
+  expect_equal(V[1, 2], -1e-7 * (1 - 1e-7), tolerance = 1e-12)
+  # With more than one draw left, a unit near 1 keeps the certainty band
+  J <- joint_inclusion_prob(c(1 - 1e-7, 0.5, 0.5 + 1e-7), method = "sps")
+  expect_identical(J[1, 2], 0.5)
+})

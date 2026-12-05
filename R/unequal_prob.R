@@ -26,10 +26,10 @@
 #'       combines the fast rejection construction with
 #'       \enc{Grafström}{Grafstrom}'s non-rejective conditional-Poisson
 #'       fallback and draws the smaller of the sample and its complement.
-#'       Typical O(N + n), and O(Nn) in the fallback.}
+#'       Typical O(N + n log N), and O(Nn) in the fallback.}
 #'     \item{`"brewer"`}{Brewer's (1975) draw-by-draw method. Fixed
-#'       size. Joint probabilities are exact when two draws remain after
-#'       the units with `pik = 1` and on small frames (20 units below 1,
+#'       size. Joint probabilities are exact when at most two draws remain
+#'       after the units with `pik = 1` and on small frames (20 units below 1,
 #'       or more with few draws), and use the high-entropy approximation
 #'       otherwise (see [joint_inclusion_prob()]). O(Nn).}
 #'     \item{`"systematic"`}{Systematic PPS. Fixed size, exact joint
@@ -215,7 +215,7 @@ unequal_prob_wor <- function(
 #'     \item{`"multinomial"`}{Multinomial PPS (independent draws).
 #'       Units can be selected any number of times. Pairwise expectations
 #'       are exact: \eqn{E(n_i n_j) = n(n-1) p_i p_j}.
-#'       Complexity: O(n).}
+#'       Complexity: O(N + n).}
 #'     \item{`"systematic_mr"`}{Systematic PPS with minimum replacement
 #'       (Madow, 1949), the design of `METHOD=PPS_SYS` in SAS
 #'       SURVEYSELECT. One random start walks the cumulated expected hits in the order of
@@ -380,7 +380,8 @@ unequal_prob_wr <- function(
   N <- length(hits)
   prob <- hits / sum(hits)
 
-  idx <- .Call(C_up_chromy, as.double(hits), n)
+  # Draw from prob, the vector the exact joint reads
+  idx <- .Call(C_up_chromy, as.double(prob), n)
   realized_hits <- tabulate(idx, nbins = N)
 
   .new_wr_sample(
@@ -499,9 +500,10 @@ unequal_prob_wr <- function(
   prob <- hits / sum(hits)
 
   if (method == "chromy") {
+    # Draw from prob, the vector the exact joint reads
     draws <- .Call(
       C_up_chromy_batch,
-      as.double(hits),
+      as.double(prob),
       n,
       as.integer(nrep)
     )

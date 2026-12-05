@@ -56,6 +56,27 @@ SEXP C_stratum_sums(SEXP x, SEXP codes, SEXP n_strata) {
 /* A chance this close below 1 is 1 up to the rounding of the scaling */
 #define PIK_SNAP (64.0 * DBL_EPSILON)
 
+/*
+ * Whether the chances within PIK_SNAP below 1 may be snapped to 1 in a
+ * pass that scales the open units by factor. The snap is allowed when no
+ * open unit would be left, or when the units left still receive a
+ * positive share of n. Otherwise, as for a fractional n just below a whole
+ * number, the snapped units would take more than n and the others would
+ * be rescaled by a negative factor.
+ */
+static int snap_allowed(const double *pik, const double *a, int len,
+                        double factor, int first, int n_capped, double n) {
+    int hard = 0, soft = 0, rest = 0;
+    for (int i = 0; i < len; i++) {
+        if (!(a[i] > 0.0) || (!first && pik[i] >= 1.0)) continue;
+        const double pi = pik[i] * factor;
+        if (pi >= 1.0) hard++;
+        else if (pi >= 1.0 - PIK_SNAP) soft++;
+        else rest++;
+    }
+    return soft == 0 || rest == 0 || (double)(n_capped + hard + soft) < n;
+}
+
 SEXP C_inclusion_prob(SEXP a, SEXP n) {
     const int len = length(a);
     const double n_val = asReal(n);
@@ -109,6 +130,8 @@ SEXP C_inclusion_prob(SEXP a, SEXP n) {
     }
 
     const double scale = n_val / sum_a;
+    const double snap0 = snap_allowed(pik_ptr, a_ptr, len, scale, 1, 0, n_val)
+                             ? 1.0 - PIK_SNAP : 1.0;
     int n_capped = 0;
     double sum_uncapped = 0.0;
     /* Uncapped values are a / base times a common factor */
@@ -118,7 +141,7 @@ SEXP C_inclusion_prob(SEXP a, SEXP n) {
     comp = 0.0;
     for (int i = 0; i < len; i++) {
         double pi = pik_ptr[i] * scale;
-        if (pi >= 1.0 - PIK_SNAP) {
+        if (pi >= snap0) {
             pik_ptr[i] = 1.0;
             n_capped++;
         } else {
@@ -151,6 +174,9 @@ SEXP C_inclusion_prob(SEXP a, SEXP n) {
             break;
         }
         double rescale = remaining_n / sum_uncapped;
+        const double snap = snap_allowed(pik_ptr, a_ptr, len, rescale, 0,
+                                         n_capped, n_val)
+                                ? 1.0 - PIK_SNAP : 1.0;
 
         int new_capped = 0;
         double new_sum_uncapped = 0.0;
@@ -160,7 +186,7 @@ SEXP C_inclusion_prob(SEXP a, SEXP n) {
         for (int i = 0; i < len; i++) {
             if (a_ptr[i] > 0.0 && pik_ptr[i] < 1.0) {
                 double pi = pik_ptr[i] * rescale;
-                if (pi >= 1.0 - PIK_SNAP) {
+                if (pi >= snap) {
                     pik_ptr[i] = 1.0;
                     new_capped++;
                 } else {
@@ -181,8 +207,16 @@ SEXP C_inclusion_prob(SEXP a, SEXP n) {
     }
 
     /* Not expected to fire; !(<=) so that a NaN total fails */
-    double total = 0.0;
-    for (int i = 0; i < len; i++) total += pik_ptr[i];
+    double total = 0.0, low = 0.0;
+    for (int i = 0; i < len; i++) {
+        total += pik_ptr[i];
+        if (pik_ptr[i] < low) low = pik_ptr[i];
+    }
+    if (low < 0.0) {
+        UNPROTECT(1);
+        error("an inclusion probability is negative (%.3g) "
+              "(numerical failure)", low);
+    }
     if (!(fabs(total - n_val) <= 64.0 * DBL_EPSILON * (double)len * n_val)) {
         UNPROTECT(1);
         error("inclusion probabilities sum to %.17g, not n = %.17g "

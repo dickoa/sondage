@@ -422,6 +422,12 @@ test_that("invalid input is refused", {
     sample_balance(pik, sample = c(1.5, 2), spread = x),
     "whole numbers"
   )
+  # Beyond the integer range: refused as out of range, with no coercion
+  expect_error(
+    sample_balance(pik, sample = c(1, 2^31), spread = x),
+    "between 1 and N",
+    class = "sondage_error"
+  )
   expect_error(
     sample_balance(c(0, 0.5, 0.5, 1), sample = c(1, 2), spread = x),
     "pik = 0"

@@ -25,13 +25,14 @@ selection probability.}
 \item{method}{The sampling method:
 \describe{
 \item{\code{"srs"}}{Simple Random Sampling. Each possible sample of size n
-has equal probability. Fixed sample size.}
+has equal probability. Fixed sample size. Supports \code{prn}.}
 \item{\code{"systematic"}}{Systematic sampling with interval \code{k = N/n}.
 A random start is drawn from \verb{(0, k]}. Fixed sample size.
 Implicit stratification based on unit ordering.}
 \item{\code{"bernoulli"}}{Bernoulli sampling. Each unit selected
 independently with probability \code{p = n/N}. Random sample size.
-Note: the realized sample size varies across draws.}
+Note: the realized sample size varies across draws. Supports
+\code{prn}.}
 }}
 
 \item{nrep}{Number of replicate samples (default 1). When \code{nrep > 1},
@@ -40,8 +41,20 @@ replicates. The design object and all generics remain usable.}
 
 \item{prn}{Optional vector of permanent random numbers (length N,
 values in the open interval (0, 1)) for sample coordination.
-Only supported by \code{"bernoulli"} method. Cannot be used with
-\code{nrep > 1} (identical PRN would produce identical replicates).}
+Supported by \code{"srs"} and \code{"bernoulli"}. With \code{"srs"}, the sample is
+the \code{n} units with the smallest values, listed in increasing index
+order, so samples drawn with the same PRNs are nested in \code{n}, and a
+sample drawn with \code{1 - prn} shares no unit with one drawn with \code{prn}
+when the two sizes sum to at most \code{N} and the values are distinct. The
+design is simple random sampling when the PRNs are independent
+uniform draws, by the random sort procedure of \enc{Tillé}{Tille}
+(2006, Section 4.4.6), and keeping the PRNs from one draw to the next
+gives the sequential simple random sampling described by Ohlsson
+(1995). Tied
+values at the boundary go to the smallest index
+with \code{prn} and with \code{1 - prn} alike, so ties can put a unit in both
+samples. Cannot be used with \code{nrep > 1} (identical PRN would produce
+identical replicates).}
 
 \item{...}{Reserved for extensions. Built-in methods currently take no
 additional arguments.}
@@ -70,6 +83,20 @@ s$sample
 s <- equal_prob_wor(100, 30, method = "bernoulli")
 length(s$sample)
 
+# Nested simple random samples with permanent random numbers
+u <- runif(10)
+s1 <- equal_prob_wor(10, 3, prn = u)
+s2 <- equal_prob_wor(10, 5, prn = u)
+all(s1$sample \%in\% s2$sample)
+
+}
+\references{
+Ohlsson, E. (1995). Coordination of samples using permanent random
+numbers. In B. G. Cox, D. A. Binder, B. N. Chinnappa, A. Christianson,
+M. J. Colledge and P. S. Kott (Eds.), \emph{Business Survey Methods},
+153-169. Wiley, New York.
+
+\enc{Tillé}{Tille}, Y. (2006). \emph{Sampling Algorithms}. Springer.
 }
 \seealso{
 \code{\link[=equal_prob_wr]{equal_prob_wr()}} for with-replacement designs,

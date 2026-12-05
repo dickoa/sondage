@@ -118,7 +118,7 @@
 .ep_wor_specs <- list(
   srs = list(
     fixed_size = TRUE,
-    prn = FALSE,
+    prn = TRUE,
     variance_family = "srs",
     joint_probabilities = "exact",
     joint_zeros = "none"
@@ -312,8 +312,9 @@
 #' `live <- pik > 0 & pik < 1`, `m <- sum(live)` and
 #' `n <- round(sum(pik[live]))`, for the `pik` of the design or the `pik`
 #' given to [joint_inclusion_prob()]. [joint_inclusion_prob()] and
-#' [sampling_cov()] return the exact joint probabilities when `n == 2`,
-#' in closed form, and when `n >= 3` and
+#' [sampling_cov()] return the exact joint probabilities when `n <= 1`,
+#' where no two live units occur together, when `n == 2`, in closed form,
+#' and when `n >= 3` and
 #' `m * sum(choose(m, 0:(n - 1))) <= 20 * 2^20`, by enumeration of the
 #' draws. The second condition holds for every `n` when `m` is at most
 #' 20, and up to `m` of 347 for three draws, 105 for four and 55 for five.

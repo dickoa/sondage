@@ -81,6 +81,27 @@ test_that("a chance clearly below 1 is not moved", {
   )
 })
 
+test_that("a fractional n just below a whole number snaps no unit", {
+  # The two large chances are within 64 ulp of 1, but n is not whole:
+  # snapping them took more than n and gave the third unit a negative
+  # chance of -1e-14
+  x <- c(1, 1, 1e-15)
+  n <- 2 - 1e-14
+  pik <- inclusion_prob(x, n)
+  # By hand: no unit reaches 1, so the chances are n x / sum(x)
+  expect_equal(pik, n * x / sum(x), tolerance = 1e-15)
+  expect_true(all(pik[1:2] < 1))
+  expect_gt(pik[3L], 0)
+  x <- c(rep(1, 100), 1e-15)
+  pik <- inclusion_prob(x, 100 - 1e-12)
+  expect_gt(min(pik), 0)
+  expect_equal(pik, (100 - 1e-12) * x / sum(x), tolerance = 1e-15)
+  expect_no_error(unequal_prob_wor(
+    inclusion_prob(c(1, 1, 1e-15), 2 - 1e-14),
+    "poisson"
+  ))
+})
+
 ## expected_hits()
 
 test_that("a whole number of expected hits comes out whole", {

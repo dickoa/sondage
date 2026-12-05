@@ -185,3 +185,41 @@ test_that("names and a permuted frame carry through the two-draw joint", {
   Js <- joint_inclusion_prob(p, method = "brewer", sample = c(4, 2))
   expect_equal(unname(Js), unname(J[c(4, 2), c(4, 2)]), tolerance = 0)
 })
+
+## Exact joints stay at or below 1
+##
+## The exact joints carry the marginals their design realizes on the
+## diagonal. On frames with several units one or a few ulp below 1, the
+## sums over the samples of CPS, Sampford and Brewer rounded to
+## 1 + 2^-52, and sampling_cov() returned variances of -2.2e-16.
+
+test_that("exact joints stay at or below 1 near certainty", {
+  frames <- list(
+    cps = c(1 - c(5, 5, 1, 8, 6) * 2^-53, 3 / 8 + 25 * 2^-53, 5 / 8),
+    sampford = c(
+      0x1.ffffffffffffbp-1,
+      0x1.ffffffffffff4p-1,
+      0x1.ffffffffffff7p-1,
+      0x1.fffffffffffffp-1,
+      0x1.34d0f8f18bdccp-2,
+      0x1.659783873a0f9p-1,
+      0x1.fffffffffffffp-1,
+      0x1.ffffffffffffbp-1
+    ),
+    brewer = c(1 - 2 * 2^-53, 5 * 2^-53, 1 - 10 * 2^-53, 1 - 2^-53, 1 - 2^-53)
+  )
+  seen <- character(0)
+  for (method in names(frames)) {
+    p <- frames[[method]]
+    J <- joint_inclusion_prob(unequal_prob_wor(p, method))
+    expect_lte(max(J), 1)
+    # The frame reaches the case: some unit is realized at exactly 1
+    expect_identical(max(diag(J)), 1)
+    expect_gte(min(diag(sampling_cov(unequal_prob_wor(p, method)))), 0)
+    expect_lte(max(joint_inclusion_prob(p, method = method)), 1)
+    s <- unequal_prob_wor(p, method)
+    expect_lte(max(joint_inclusion_prob(s, sampled_only = TRUE)), 1)
+    seen <- c(seen, method)
+  }
+  expect_setequal(seen, c("cps", "sampford", "brewer"))
+})

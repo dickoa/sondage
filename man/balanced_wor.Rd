@@ -310,8 +310,9 @@ permanent random numbers as in \enc{Grafström}{Grafstrom} & Matei
 probability, and its
 probability displacement goes only to undecided units later in the
 list. The inclusion probabilities are still \code{pik} exactly. As with the
-\code{"poisson"}, \code{"sps"} and \code{"pareto"} methods of \code{\link[=unequal_prob_wor]{unequal_prob_wor()}}, a
-small permanent random number makes selection more likely.
+\code{"poisson"}, \code{"sps"} and \code{"pareto"} methods of \code{\link[=unequal_prob_wor]{unequal_prob_wor()}} and
+the \code{"srs"} and \code{"bernoulli"} methods of \code{\link[=equal_prob_wor]{equal_prob_wor()}}, a small
+permanent random number makes selection more likely.
 
 Drawing two samples with the same \code{prn} coordinates them positively
 (large overlap), and drawing the second with \code{1 - prn} coordinates them

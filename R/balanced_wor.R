@@ -243,8 +243,9 @@
 #' probability, and its
 #' probability displacement goes only to undecided units later in the
 #' list. The inclusion probabilities are still `pik` exactly. As with the
-#' `"poisson"`, `"sps"` and `"pareto"` methods of [unequal_prob_wor()], a
-#' small permanent random number makes selection more likely.
+#' `"poisson"`, `"sps"` and `"pareto"` methods of [unequal_prob_wor()] and
+#' the `"srs"` and `"bernoulli"` methods of [equal_prob_wor()], a small
+#' permanent random number makes selection more likely.
 #'
 #' Drawing two samples with the same `prn` coordinates them positively
 #' (large overlap), and drawing the second with `1 - prn` coordinates them

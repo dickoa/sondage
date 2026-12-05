@@ -98,7 +98,9 @@ Olsen, 2004) is
 \deqn{B_{VO} = |s| \sum_{i \in s} \left( \frac{1}{T} \sum_j a_{ij}
   (I_j - \pi_j) \right)^2,}{B_VO = |s| sum_{i in s} ( sum_j a_ij (I_j - pi_j) / T )^2,}
 which compares the number of sample units in each cell with the
-inclusion probabilities it holds. The local balance measure (Prentius and
+inclusion probabilities it holds. With a fixed size, \eqn{|s| = T} and
+\eqn{B_{VO}}{B_VO} is the mean over the cells of \eqn{(v_i - 1)^2}{(v_i - 1)^2},
+with \eqn{v_i = \sum_j a_{ij} \pi_j}{v_i = sum_j a_ij pi_j}. The local balance measure (Prentius and
 \enc{Grafström}{Grafstrom}, 2024, eq. 6) is
 \deqn{B_{LB} = \sqrt{\frac{1}{N} \sum_{i \in s} d_i^\top Q^{-1} d_i},
   \quad d_i = \sum_j a_{ij} X_j \left( \frac{I_j}{\pi_j} - 1 \right),}{B_LB = sqrt( (1 / N) sum_{i in s} d_i' Q^(-1) d_i ),  d_i = sum_j a_ij X_j (I_j / pi_j - 1),}

@@ -269,12 +269,37 @@ test_that("the enumeration stops at its documented size", {
     )
   }
   expect_identical(sondage:::.brewer_exact_route(rep(20 / 21, 21)), "none")
-  # A large frame is not enumerated, and one draw has no pairs to compute
+  # A large frame is not enumerated
   expect_identical(
     sondage:::.brewer_exact_route(inclusion_prob(1:3000, 300)),
     "none"
   )
-  expect_identical(sondage:::.brewer_exact_route(c(0.2, 0.3, 0.5)), "none")
+  # One draw has its own exact route, since a unit near 1 made the
+  # approximation join two units that never occur together
+  expect_identical(sondage:::.brewer_exact_route(c(0.2, 0.3, 0.5)), "one")
+})
+
+test_that("Brewer with one draw left has the exact joint of one draw", {
+  # By hand: the last draw takes unit k with chance pik_k / sum(pik), so
+  # two units below 1 never occur together and a unit at 1 always occurs
+  pik <- c(1, 0.25, 0, 0.5, 0.25)
+  J <- joint_inclusion_prob(pik, method = "brewer")
+  r <- c(1, 0.25, 0, 0.5, 0.25)
+  expected <- outer(r, r)
+  expected[c(2, 4, 5), c(2, 4, 5)] <- 0
+  diag(expected) <- r
+  expect_identical(unname(J), expected)
+  s <- unequal_prob_wor(pik, method = "brewer")
+  expect_identical(
+    unname(joint_inclusion_prob(s, sampled_only = TRUE)),
+    expected[s$sample, s$sample]
+  )
+  # Every unit drawn by the sampler is one of the pairs the matrix allows
+  set.seed(5)
+  for (i in 1:200) {
+    s <- unequal_prob_wor(pik, method = "brewer")$sample
+    expect_true(all(J[s, s] > 0))
+  }
 })
 
 test_that("ten draws among twenty units keep the identities of the design", {

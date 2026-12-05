@@ -11,21 +11,34 @@
 #' @param method The sampling method:
 #'   \describe{
 #'     \item{`"srs"`}{Simple Random Sampling. Each possible sample of size n
-#'       has equal probability. Fixed sample size.}
+#'       has equal probability. Fixed sample size. Supports `prn`.}
 #'     \item{`"systematic"`}{Systematic sampling with interval `k = N/n`.
 #'       A random start is drawn from `(0, k]`. Fixed sample size.
 #'       Implicit stratification based on unit ordering.}
 #'     \item{`"bernoulli"`}{Bernoulli sampling. Each unit selected
 #'       independently with probability `p = n/N`. Random sample size.
-#'       Note: the realized sample size varies across draws.}
+#'       Note: the realized sample size varies across draws. Supports
+#'       `prn`.}
 #'   }
 #' @param nrep Number of replicate samples (default 1). When `nrep > 1`,
 #'   `$sample` holds a matrix (fixed-size) or list (random-size) of all
 #'   replicates. The design object and all generics remain usable.
 #' @param prn Optional vector of permanent random numbers (length N,
 #'   values in the open interval (0, 1)) for sample coordination.
-#'   Only supported by `"bernoulli"` method. Cannot be used with
-#'   `nrep > 1` (identical PRN would produce identical replicates).
+#'   Supported by `"srs"` and `"bernoulli"`. With `"srs"`, the sample is
+#'   the `n` units with the smallest values, listed in increasing index
+#'   order, so samples drawn with the same PRNs are nested in `n`, and a
+#'   sample drawn with `1 - prn` shares no unit with one drawn with `prn`
+#'   when the two sizes sum to at most `N` and the values are distinct. The
+#'   design is simple random sampling when the PRNs are independent
+#'   uniform draws, by the random sort procedure of \enc{Tillé}{Tille}
+#'   (2006, Section 4.4.6), and keeping the PRNs from one draw to the next
+#'   gives the sequential simple random sampling described by Ohlsson
+#'   (1995). Tied
+#'   values at the boundary go to the smallest index
+#'   with `prn` and with `1 - prn` alike, so ties can put a unit in both
+#'   samples. Cannot be used with `nrep > 1` (identical PRN would produce
+#'   identical replicates).
 #' @param ... Reserved for extensions. Built-in methods currently take no
 #'   additional arguments.
 #'
@@ -35,6 +48,14 @@
 #'   of integer vectors of varying lengths for `"bernoulli"`.
 #'   `$n` is an integer for `"srs"` and `"systematic"` (realized size)
 #'   and a double for `"bernoulli"` (expected size). See [sondage_sample].
+#'
+#' @references
+#' Ohlsson, E. (1995). Coordination of samples using permanent random
+#'   numbers. In B. G. Cox, D. A. Binder, B. N. Chinnappa, A. Christianson,
+#'   M. J. Colledge and P. S. Kott (Eds.), \emph{Business Survey Methods},
+#'   153-169. Wiley, New York.
+#'
+#' \enc{Tillé}{Tille}, Y. (2006). \emph{Sampling Algorithms}. Springer.
 #'
 #' @seealso [equal_prob_wr()] for with-replacement designs,
 #'   [unequal_prob_wor()] for unequal probability designs.
@@ -51,6 +72,12 @@
 #' # Bernoulli sampling (random size, expected n = 30)
 #' s <- equal_prob_wor(100, 30, method = "bernoulli")
 #' length(s$sample)
+#'
+#' # Nested simple random samples with permanent random numbers
+#' u <- runif(10)
+#' s1 <- equal_prob_wor(10, 3, prn = u)
+#' s2 <- equal_prob_wor(10, 5, prn = u)
+#' all(s1$sample %in% s2$sample)
 #'
 #' @export
 equal_prob_wor <- function(
@@ -71,7 +98,7 @@ equal_prob_wor <- function(
     prn,
     method,
     supports_prn = .method_supports_prn(method, "ep_wor"),
-    supported = "bernoulli"
+    supported = c("srs", "bernoulli")
   )
   if (...length()) {
     .check_dots(...length(), ...names())
@@ -80,7 +107,7 @@ equal_prob_wor <- function(
   if (nrep == 1L) {
     switch(
       method,
-      srs = .srs_wor_sample(N, n, ...),
+      srs = .srs_wor_sample(N, n, prn = prn, ...),
       systematic = .systematic_ep_sample(N, n, ...),
       bernoulli = .bernoulli_sample(N, n, prn = prn, ...),
       .stop_unknown_method(method) # nocov
@@ -134,12 +161,20 @@ equal_prob_wr <- function(N, n, method = "srs", nrep = 1L, prn = NULL, ...) {
 }
 
 #' @noRd
-.srs_wor_sample <- function(N, n) {
+.srs_wor_sample <- function(N, n, prn = NULL) {
   N <- .check_ep_args(N, n, replace = FALSE)
   n <- .check_number(n, "n", integer = TRUE)
 
+  if (is.null(prn)) {
+    idx <- .srs_wor_draw(N, n)
+  } else {
+    .check_prn(prn, N)
+    # The n smallest PRNs, ties toward the smallest index
+    idx <- sort(order(prn)[seq_len(n)])
+  }
+
   .new_wor_sample(
-    sample = .srs_wor_draw(N, n),
+    sample = idx,
     pik = rep(n / N, N),
     n = n,
     N = N,
@@ -197,14 +232,13 @@ equal_prob_wr <- function(N, n, method = "srs", nrep = 1L, prn = NULL, ...) {
 }
 
 #' @noRd
-.systematic_ep_draw <- function(N, n) {
+.systematic_ep_draw <- function(N, n, u = runif(1, 0, N / n)) {
   if (n == 0L) {
     return(integer(0))
   }
   k <- N / n
-  u <- runif(1, 0, k)
-  # Clamp the vanishingly unlikely rounded U == 0 to a valid index.
-  pmax(1L, as.integer(ceiling(u + k * (0:(n - 1)))))
+  # k * n can round above N, and u can round to 0: keep indices in 1..N
+  pmin(as.integer(N), pmax(1L, as.integer(ceiling(u + k * (0:(n - 1))))))
 }
 
 #' @noRd

@@ -28,7 +28,7 @@ See \code{\link[=joint_expected_hits]{joint_expected_hits()}}. Complexity: O(N +
 \item{\code{"multinomial"}}{Multinomial PPS (independent draws).
 Units can be selected any number of times. Pairwise expectations
 are exact: \eqn{E(n_i n_j) = n(n-1) p_i p_j}.
-Complexity: O(n).}
+Complexity: O(N + n).}
 \item{\code{"systematic_mr"}}{Systematic PPS with minimum replacement
 (Madow, 1949), the design of \code{METHOD=PPS_SYS} in SAS
 SURVEYSELECT. One random start walks the cumulated expected hits in the order of

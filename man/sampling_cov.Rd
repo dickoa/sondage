@@ -58,13 +58,16 @@ in \code{\link[=joint_expected_hits]{joint_expected_hits()}}.
 
 When \code{weighted = TRUE}, returns the Sen-Yates-Grundy check quantities:
 \eqn{1 - \pi_i \pi_j / \pi_{ij}}{1 - pi_i pi_j / pi_ij} for WOR,
-\eqn{1 - E(n_i) E(n_j) / E(n_i n_j)} for WR.
+\eqn{1 - E(n_i) E(n_j) / E(n_i n_j)} for WR. The Sen-Yates-Grundy
+estimator assumes a fixed sample size. For \code{bernoulli}, \code{poisson} and
+other random-size designs, use the Horvitz-Thompson form of the
+variance with the raw covariance.
 
 Accuracy depends on the underlying joint probabilities. For \code{cps},
 \code{sampford}, \code{systematic}, \code{poisson}, \code{srs}, \code{bernoulli}, \code{multinomial},
 \code{systematic_mr} and \code{chromy}, joint probabilities or pairwise
 expectations are exact and so is the covariance, and for \code{brewer} when
-two draws remain after its certainty units or the frame is small. For
+at most two draws remain after its certainty units or the frame is small. For
 \code{brewer} otherwise, \code{sps}, \code{pareto}, and \code{cube} of \code{\link[=balanced_wor]{balanced_wor()}}, they use the
 high-entropy approximation. \code{lpm2}, \code{scps} and \code{cube} of \code{\link[=balanced_wr]{balanced_wr()}}
 expose no joint probabilities, so \code{sampling_cov()} stops with an error

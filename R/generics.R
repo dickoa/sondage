@@ -276,9 +276,10 @@ expected_hits.wor <- function(x, ...) {
 #'     `systematic` (circular interval overlap, where an overlap within
 #'     the rounding of the stored `pik` is returned as 0, see below), `poisson`
 #'     (\eqn{\pi_{ij} = \pi_i \pi_j}{pi_ij = pi_i pi_j}), `srs`, and `bernoulli`.
-#'     Also `brewer` when two draws remain after the units with
-#'     \eqn{\pi_k = 1}{pi_k = 1}, in the closed form of Brewer's two-unit
-#'     procedure, whose joint probabilities equal those of Sampford's at
+#'     Also `brewer` when at most two draws remain after the units with
+#'     \eqn{\pi_k = 1}{pi_k = 1}: with one draw no two of the other units
+#'     occur together, and with two draws in the closed form of Brewer's
+#'     two-unit procedure, whose joint probabilities equal those of Sampford's at
 #'     \eqn{n = 2}{n = 2} (Brewer, 1975), and `brewer` with three draws or
 #'     more on a small frame, where the law of the draws is enumerated.
 #'     That covers every frame with at most 20 units of
@@ -440,7 +441,7 @@ joint_inclusion_prob <- function(x, ...) {
 #'
 #' The high-entropy methods do, and a registered method whose joint_fn
 #' declares `eps`. Brewer is among them although its joint is exact with
-#' two draws left: whether that holds depends on `pik`, and a refusal
+#' at most two draws left: whether that holds depends on `pik`, and a refusal
 #' that depends on the data would fail some strata of a caller that
 #' passes one `eps` to all of them.
 #'
@@ -479,21 +480,21 @@ joint_inclusion_prob <- function(x, ...) {
 #' @param eps High-entropy approximation boundary tolerance (default
 #'   1e-6), used only by the HE-approximate methods (`brewer`, `sps`,
 #'   `pareto`, `cube`) and by registered methods whose `joint_fn` takes
-#'   `eps`. See [he_jip()]. Brewer's exact joint probabilities, with two
-#'   draws left or on a small frame, do not read it. The other methods treat only
+#'   `eps`. See [he_jip()]. Brewer's exact joint probabilities, with at most
+#'   two draws left or on a small frame, do not read it. The other methods treat only
 #'   exact 0/1 as excluded or certainty units, and refuse an `eps` given
 #'   to them, here or through [sampling_cov()].
 #' @export
 joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
   eps_given <- !missing(eps)
   sampled_only <- .check_flag(sampled_only, "sampled_only")
+  builtin <- x$method %in%
+    c(
+      names(.wor_specs),
+      names(.ep_wor_specs),
+      names(.balanced_specs)
+    )
   if (...length()) {
-    builtin <- x$method %in%
-      c(
-        names(.wor_specs),
-        names(.ep_wor_specs),
-        names(.balanced_specs)
-      )
     if (builtin) {
       .check_dots(...length(), ...names())
     }
@@ -503,7 +504,7 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
   n <- x$n
   sample_idx <- x$sample
   eps <- .check_eps(eps)
-  # Brewer's joint is exact in closed form with two draws, and by
+  # Brewer's joint is exact in closed form with at most two draws, and by
   # enumeration when the frame is small enough
   brewer_exact <- if (identical(x$method, "brewer")) {
     .brewer_exact_route(pik)
@@ -621,6 +622,7 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
       ),
       brewer = switch(
         brewer_exact,
+        one = .brewer_one_jip(pik, sample_idx),
         two = .brewer_two_jip(pik, sample_idx),
         enumerate = .brewer_enum_jip(pik, sample_idx),
         .he_jip_sampled(pik, sample_idx, eps)
@@ -665,6 +667,7 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
       sampford = .Call(C_sampford_jip, as.double(pik)),
       brewer = switch(
         brewer_exact,
+        one = .brewer_one_jip(pik),
         two = .brewer_two_jip(pik),
         enumerate = .brewer_enum_jip(pik),
         .Call(C_high_entropy_jip, as.double(pik), as.double(eps))
@@ -695,6 +698,11 @@ joint_inclusion_prob.wor <- function(x, sampled_only = FALSE, eps = 1e-6, ...) {
         .design_registered_type(x)
       )
     )
+  }
+
+  # Sums over the samples can round one ulp above 1
+  if (builtin) {
+    pikl[pikl > 1] <- 1
   }
 
   # Both routes read the same row sums, those of the approximation before
@@ -902,9 +910,9 @@ joint_expected_hits.wr <- function(
 #' generic drops the attribute.
 #'
 #' @noRd
-.wr_joint <- function(x, sampled_only = FALSE, nsim = NULL, ...) {
+.wr_joint <- function(x, sampled_only = FALSE, nsim, ...) {
   sampled_only <- .check_flag(sampled_only, "sampled_only")
-  nsim_given <- !is.null(nsim)
+  nsim_given <- !missing(nsim)
   if (!nsim_given) {
     nsim <- 10000L
   }
@@ -1338,7 +1346,10 @@ joint_expected_hits.default <- function(
 #'
 #' When `weighted = TRUE`, returns the Sen-Yates-Grundy check quantities:
 #' \eqn{1 - \pi_i \pi_j / \pi_{ij}}{1 - pi_i pi_j / pi_ij} for WOR,
-#' \eqn{1 - E(n_i) E(n_j) / E(n_i n_j)} for WR.
+#' \eqn{1 - E(n_i) E(n_j) / E(n_i n_j)} for WR. The Sen-Yates-Grundy
+#' estimator assumes a fixed sample size. For `bernoulli`, `poisson` and
+#' other random-size designs, use the Horvitz-Thompson form of the
+#' variance with the raw covariance.
 #'
 #' @param x A sampling design object (class `"sondage_sample"`). A numeric
 #'   vector is refused, since `sampling_cov()` has no numeric route,
@@ -1357,7 +1368,7 @@ joint_expected_hits.default <- function(
 #' `sampford`, `systematic`, `poisson`, `srs`, `bernoulli`, `multinomial`,
 #' `systematic_mr` and `chromy`, joint probabilities or pairwise
 #' expectations are exact and so is the covariance, and for `brewer` when
-#' two draws remain after its certainty units or the frame is small. For
+#' at most two draws remain after its certainty units or the frame is small. For
 #' `brewer` otherwise, `sps`, `pareto`, and `cube` of [balanced_wor()], they use the
 #' high-entropy approximation. `lpm2`, `scps` and `cube` of [balanced_wr()]
 #' expose no joint probabilities, so `sampling_cov()` stops with an error
@@ -1420,7 +1431,12 @@ sampling_cov <- function(x, ...) {
 sampling_cov.wor <- function(x, weighted = FALSE, sampled_only = FALSE, ...) {
   weighted <- .check_flag(weighted, "weighted")
   sampled_only <- .check_flag(sampled_only, "sampled_only")
-  pikl <- joint_inclusion_prob(x, sampled_only = sampled_only, ...)
+  # Dispatch from the caller, so a method defined there is found
+  pikl <- do.call(
+    joint_inclusion_prob,
+    list(x, sampled_only = sampled_only, ...),
+    envir = parent.frame()
+  )
   # The exact built-in joints carry the realized marginals on their
   # diagonal; the others are centered on pik
   builtin <- x$method %in%
@@ -1463,21 +1479,26 @@ sampling_cov.wor <- function(x, weighted = FALSE, sampled_only = FALSE, ...) {
 sampling_cov.wr <- function(x, weighted = FALSE, sampled_only = FALSE, ...) {
   weighted <- .check_flag(weighted, "weighted")
   sampled_only <- .check_flag(sampled_only, "sampled_only")
-  # A subclass with its own joint_expected_hits() method supplies its matrix
+  # A subclass method, also one defined by the caller, supplies its matrix
+  caller <- parent.frame()
   own <- NULL
   for (cl in class(x)) {
     own <- utils::getS3method(
       "joint_expected_hits",
       cl,
       optional = TRUE,
-      envir = environment()
+      envir = caller
     )
     if (!is.null(own)) break
   }
   pikl <- if (identical(own, joint_expected_hits.wr)) {
     .wr_joint(x, sampled_only = sampled_only, ...)
   } else {
-    joint_expected_hits(x, sampled_only = sampled_only, ...)
+    do.call(
+      joint_expected_hits,
+      list(x, sampled_only = sampled_only, ...),
+      envir = caller
+    )
   }
   # chromy and systematic_mr are centered on the expected hits they realize
   ehits <- attr(pikl, "realized")
@@ -1595,8 +1616,9 @@ sampling_cov.default <- function(x, ...) {
 #' @noRd
 .he_row_sums <- function(pik, eps) {
   N <- length(pik)
-  cert <- pik >= 1 - eps
-  valid <- pik > eps & pik < 1 - eps
+  hi <- .he_certain_from(pik, eps)
+  cert <- pik >= hi
+  valid <- pik > eps & pik < hi
   n_cert <- sum(cert)
   out <- pik
 
@@ -1697,6 +1719,16 @@ sampling_cov.default <- function(x, ...) {
   pikl
 }
 
+#' Where the certainty band of the high-entropy routines starts
+#'
+#' A unit with `pik >= 1 - eps` is taken as certain, unless at most one
+#' draw is left to the units below 1. No two of them can then occur
+#' together, so only a unit at exactly 1 is certain.
+#' @noRd
+.he_certain_from <- function(pik, eps) {
+  if (sum(pik[pik > 0 & pik < 1]) <= 1 + eps) 1 else 1 - eps
+}
+
 #' Number of draws of Brewer's method: the units with 0 < pik < 1, as in
 #' `up_brewer.c`, which takes units at 1 first and skips units at 0
 #' @noRd
@@ -1706,13 +1738,16 @@ sampling_cov.default <- function(x, ...) {
 
 #' Which exact route Brewer's joint probabilities take, if any
 #'
-#' With m units of 0 < pik < 1 and n draws among them: "two" for n = 2
-#' (closed form), "enumerate" for n >= 3 when the enumeration of
+#' With m units of 0 < pik < 1 and n draws among them: "one" for n <= 1,
+#' "two" for n = 2 (closed form), "enumerate" for n >= 3 when the enumeration of
 #' `C_brewer_jip` costs at most 20 * 2^20 weights, which 20 units never
 #' exceed, and "none" otherwise.
 #' @noRd
 .brewer_exact_route <- function(pik) {
   n <- .brewer_draws(pik)
+  if (n <= 1L) {
+    return("one")
+  }
   if (n == 2L) {
     return("two")
   }
@@ -1744,6 +1779,30 @@ sampling_cov.default <- function(x, ...) {
   pos <- match(idx, which(valid))
   inside <- !is.na(pos)
   pikl[inside, inside] <- Jv[pos[inside], pos[inside]]
+  diag(pikl) <- r
+  pikl
+}
+
+#' Exact joint inclusion probabilities of Brewer's method with one draw
+#'
+#' With one draw among the units of 0 < pik < 1, C_up_brewer takes unit k
+#' with chance pik_k / n, n their unrounded sum, so no two of them occur
+#' together. With no draw none of them is selected. A unit at 1 is in
+#' every sample, so its pairs are the other unit's marginal.
+#'
+#' @param sample_idx Units of the submatrix, in its order, or `NULL` for
+#'   all.
+#' @noRd
+.brewer_one_jip <- function(pik, sample_idx = NULL) {
+  valid <- pik > 0 & pik < 1
+  p <- if (is.null(sample_idx)) pik else pik[sample_idx]
+  inside <- p > 0 & p < 1
+  r <- as.numeric(p >= 1)
+  if (.brewer_draws(pik) == 1L) {
+    r[inside] <- p[inside] / sum(pik[valid])
+  }
+  pikl <- outer(r, r)
+  pikl[inside, inside] <- 0
   diag(pikl) <- r
   pikl
 }
@@ -1839,7 +1898,8 @@ sampling_cov.default <- function(x, ...) {
 
   # Handle certainty units in sample. A pair takes its smaller probability,
   # so two near-certainty units do not depend on the processing order.
-  cert_s <- which(pik_s >= 1 - eps)
+  hi <- .he_certain_from(pik, eps)
+  cert_s <- which(pik_s >= hi)
   if (length(cert_s) > 0) {
     for (ci in cert_s) {
       pikl[ci, ] <- pmin(pik_s, pik_s[ci])
@@ -1848,13 +1908,13 @@ sampling_cov.default <- function(x, ...) {
   }
 
   # Valid (non-certainty, non-zero) units from FULL population
-  valid <- pik > eps & pik < 1 - eps
+  valid <- pik > eps & pik < hi
   n_sum <- sum(pik[valid])
 
   if (n_sum <= 1 + eps) {
     # No high-entropy pair: valid pairs keep 0, raised to the Frechet
     # lower bound as in C_high_entropy_jip
-    vs <- which(pik_s > eps & pik_s < 1 - eps)
+    vs <- which(pik_s > eps & pik_s < hi)
     if (length(vs) >= 2L) {
       lo <- pmax(outer(pik_s[vs], pik_s[vs], "+") - 1, 0)
       diag(lo) <- pik_s[vs]
@@ -1866,7 +1926,7 @@ sampling_cov.default <- function(x, ...) {
   ck <- .he_ck(pik, valid)$ck
 
   # Valid units in sample
-  valid_s <- which(pik_s > eps & pik_s < 1 - eps)
+  valid_s <- which(pik_s > eps & pik_s < hi)
   if (length(valid_s) < 2) {
     return(pikl)
   }

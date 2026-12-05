@@ -113,6 +113,43 @@ test_that("sampling_cov dispatches joint_expected_hits on a subclass", {
   expect_identical(unname(sampling_cov(d)), matrix(0, 2L, 2L))
 })
 
+## A method defined by the caller is found by sampling_cov()
+##
+## sampling_cov() looked up the subclass method from its own frame, so a
+## method defined inside local() or a function was missed: the WR route
+## returned the chromy covariance, 0, and the WOR route the CPS one.
+
+test_that("sampling_cov uses a joint method defined by its caller", {
+  wr <- local({
+    joint_expected_hits.caller_sub <- function(x, ...) matrix(c(2, 0, 0, 2), 2L)
+    d <- unequal_prob_wr(c(1, 1), method = "chromy")
+    class(d) <- c("caller_sub", class(d))
+    sampling_cov(d)
+  })
+  # By hand: E(n_k n_l) from the method minus the expected hits 1 * 1
+  expect_identical(unname(wr), matrix(c(1, -1, -1, 1), 2L))
+
+  wor <- local({
+    joint_inclusion_prob.caller_sub <- function(x, ...) {
+      matrix(c(0.5, 0.25, 0.25, 0.5), 2L)
+    }
+    d <- unequal_prob_wor(c(0.5, 0.5), method = "cps")
+    class(d) <- c("caller_sub", class(d))
+    sampling_cov(d)
+  })
+  # The diagonal is pik, so pi_kl - pi_k pi_l is 0.25 and 0
+  expect_identical(unname(wor), matrix(c(0.25, 0, 0, 0.25), 2L))
+
+  # A caller's method that calls NextMethod() reaches the built-in one
+  f <- function(d) {
+    joint_expected_hits.caller_next <- function(x, ...) NextMethod() + 5
+    class(d) <- c("caller_next", class(d))
+    sampling_cov(d)
+  }
+  d <- unequal_prob_wr(c(1, 1), method = "chromy")
+  expect_identical(unname(f(d)), matrix(5, 2L, 2L))
+})
+
 ## A unit with no increment at the pinned end of an order
 ##
 ## The walk pins V at n_frac for the last unit of each order. A unit that

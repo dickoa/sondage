@@ -29,8 +29,8 @@ but n is manageable. Default \code{FALSE}.}
 \item{eps}{High-entropy approximation boundary tolerance (default
 1e-6), used only by the HE-approximate methods (\code{brewer}, \code{sps},
 \code{pareto}, \code{cube}) and by registered methods whose \code{joint_fn} takes
-\code{eps}. See \code{\link[=he_jip]{he_jip()}}. Brewer's exact joint probabilities, with two
-draws left or on a small frame, do not read it. The other methods treat only
+\code{eps}. See \code{\link[=he_jip]{he_jip()}}. Brewer's exact joint probabilities, with at most
+two draws left or on a small frame, do not read it. The other methods treat only
 exact 0/1 as excluded or certainty units, and refuse an \code{eps} given
 to them, here or through \code{\link[=sampling_cov]{sampling_cov()}}.}
 
@@ -69,9 +69,10 @@ recurrences), \code{sampford} (elementary-symmetric recurrences),
 \code{systematic} (circular interval overlap, where an overlap within
 the rounding of the stored \code{pik} is returned as 0, see below), \code{poisson}
 (\eqn{\pi_{ij} = \pi_i \pi_j}{pi_ij = pi_i pi_j}), \code{srs}, and \code{bernoulli}.
-Also \code{brewer} when two draws remain after the units with
-\eqn{\pi_k = 1}{pi_k = 1}, in the closed form of Brewer's two-unit
-procedure, whose joint probabilities equal those of Sampford's at
+Also \code{brewer} when at most two draws remain after the units with
+\eqn{\pi_k = 1}{pi_k = 1}: with one draw no two of the other units
+occur together, and with two draws in the closed form of Brewer's
+two-unit procedure, whose joint probabilities equal those of Sampford's at
 \eqn{n = 2}{n = 2} (Brewer, 1975), and \code{brewer} with three draws or
 more on a small frame, where the law of the draws is enumerated.
 That covers every frame with at most 20 units of

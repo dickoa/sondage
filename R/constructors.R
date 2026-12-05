@@ -9,10 +9,10 @@
 #' \describe{
 #'   \item{`$sample`}{Sample indices (integer vector, or matrix/list
 #'   when `nrep > 1`). Built-in without-replacement methods return the
-#'   indices in ascending order, except `equal_prob_wor(method = "srs")`,
-#'   which keeps the order drawn by [sample.int()]. With-replacement
-#'   methods and registered methods keep the order in which their
-#'   sampler returns the units.}
+#'   indices in ascending order, except `equal_prob_wor(method = "srs")`
+#'   without `prn`, which keeps the order drawn by [sample.int()].
+#'   With-replacement methods and registered methods keep the order in
+#'   which their sampler returns the units.}
 #'   \item{`$n`}{Sample size. For designs with `$fixed_size = TRUE`, an
 #'   integer equal to the realized sample size. For random-size designs
 #'   (`$fixed_size = FALSE`), a double equal to the expected sample size:

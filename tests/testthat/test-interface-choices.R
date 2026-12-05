@@ -151,6 +151,13 @@ test_that("nsim is refused where no joint_fn reads it", {
       "'nsim' has no effect"
     )
     expect_error(sampling_cov(s, nsim = 100L), "'nsim' has no effect")
+    # NULL is a value given, not the default
+    expect_error(joint_expected_hits(s, nsim = NULL), "'nsim'")
+    expect_error(
+      joint_expected_hits(hits, method = method, nsim = NULL),
+      "'nsim'"
+    )
+    expect_error(sampling_cov(s, nsim = NULL), "'nsim'")
     expect_no_error(joint_expected_hits(s))
     # An invalid nsim is reported as such first
     expect_error(joint_expected_hits(s, nsim = 0), "positive integer")

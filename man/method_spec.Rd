@@ -60,8 +60,9 @@ in general, and exact on the designs the following rule names. Let
 \code{live <- pik > 0 & pik < 1}, \code{m <- sum(live)} and
 \code{n <- round(sum(pik[live]))}, for the \code{pik} of the design or the \code{pik}
 given to \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}}. \code{\link[=joint_inclusion_prob]{joint_inclusion_prob()}} and
-\code{\link[=sampling_cov]{sampling_cov()}} return the exact joint probabilities when \code{n == 2},
-in closed form, and when \code{n >= 3} and
+\code{\link[=sampling_cov]{sampling_cov()}} return the exact joint probabilities when \code{n <= 1},
+where no two live units occur together, when \code{n == 2}, in closed form,
+and when \code{n >= 3} and
 \code{m * sum(choose(m, 0:(n - 1))) <= 20 * 2^20}, by enumeration of the
 draws. The second condition holds for every \code{n} when \code{m} is at most
 20, and up to \code{m} of 347 for three draws, 105 for four and 55 for five.
