@@ -192,6 +192,48 @@ test_that("names and a permuted frame carry through the two-draw joint", {
 ## diagonal. On frames with several units one or a few ulp below 1, the
 ## sums over the samples of CPS, Sampford and Brewer rounded to
 ## 1 + 2^-52, and sampling_cov() returned variances of -2.2e-16.
+##
+## Whether a given frame rounds above 1 depends on the platform (fused
+## multiply-add, the width of long double). The first test injects the
+## excess, so it reaches the cap everywhere. The second holds the bounds
+## on frames that exceeded 1 on x86_64 without fused multiply-add.
+
+# A joint function whose first diagonal entry is one ulp above 1. The
+# CPS helper also checks the draws, which are vectors and pass unchanged
+one_ulp_above <- function(name) {
+  f <- get(name, envir = asNamespace("sondage"))
+  function(...) {
+    J <- f(...)
+    if (is.matrix(J)) {
+      J[1, 1] <- 1 + 2^-52
+    }
+    J
+  }
+}
+
+test_that("a built-in joint one ulp above 1 is capped at 1", {
+  local_mocked_bindings(
+    .cps_check_calibration = one_ulp_above(".cps_check_calibration"),
+    .brewer_two_jip = one_ulp_above(".brewer_two_jip"),
+    .package = "sondage"
+  )
+  p <- c(0.9, 0.6, 0.5)
+  seen <- character(0)
+  for (method in c("cps", "brewer")) {
+    s <- unequal_prob_wor(p, method)
+    for (J in list(
+      joint_inclusion_prob(s),
+      joint_inclusion_prob(s, sampled_only = TRUE),
+      joint_inclusion_prob(p, method = method)
+    )) {
+      expect_identical(J[1, 1], 1, label = method)
+      expect_lte(max(J), 1, label = method)
+    }
+    expect_gte(min(diag(sampling_cov(s))), 0, label = method)
+    seen <- c(seen, method)
+  }
+  expect_setequal(seen, c("cps", "brewer"))
+})
 
 test_that("exact joints stay at or below 1 near certainty", {
   frames <- list(
@@ -213,8 +255,6 @@ test_that("exact joints stay at or below 1 near certainty", {
     p <- frames[[method]]
     J <- joint_inclusion_prob(unequal_prob_wor(p, method))
     expect_lte(max(J), 1)
-    # The frame reaches the case: some unit is realized at exactly 1
-    expect_identical(max(diag(J)), 1)
     expect_gte(min(diag(sampling_cov(unequal_prob_wor(p, method)))), 0)
     expect_lte(max(joint_inclusion_prob(p, method = method)), 1)
     s <- unequal_prob_wor(p, method)
